@@ -23,6 +23,7 @@ services:
       dockerfile: Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      Delivery__Key: ${DELIVERY_KEY:?Укажите отдельный DELIVERY_KEY}
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Укажите JWT_SIGNING_KEY в локальном .env}
       Seed__CourierEmail: ${SEED_COURIER_EMAIL:-}
       Seed__CourierPassword: ${SEED_COURIER_PASSWORD:-}

@@ -64,7 +64,8 @@ public sealed class AuthorizationTests(PostgreSqlFixture database) : IClassFixtu
             {
                 foreach (var method in endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods)
                 {
-                    using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), endpoint.RoutePattern.RawText));
+                    using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method),
+                        endpoint.RoutePattern.RawText!.Replace("{id:guid}", Guid.NewGuid().ToString())));
                     Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
                 }
             }
@@ -124,7 +125,7 @@ public sealed class AuthorizationTests(PostgreSqlFixture database) : IClassFixtu
         var path = endpoint.RoutePattern.RawText!;
         if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
         {
-            Assert.True(path is "/health" or "/auth/register" or "/auth/login" || path.StartsWith("/track/", StringComparison.Ordinal), $"Анонимный доступ запрещён: {path}");
+            Assert.True(path is "/health" or "/auth/register" or "/auth/login" or "/track/{trackNumber}" or "/track/{trackNumber}/reschedule", $"Анонимный доступ запрещён: {path}");
             return;
         }
         var policies = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>();

@@ -24,6 +24,7 @@ public sealed class GetFastApiFactory(
             {
                 ["ConnectionStrings:DefaultConnection"] = connectionString,
                 ["Jwt:SigningKey"] = SigningKey,
+                ["Delivery:Key"] = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
                 ["Seed:CourierEmail"] = CourierEmail,
                 ["Seed:CourierPassword"] = CourierPassword,
                 ["Seed:DispatcherEmail"] = DispatcherEmail,
