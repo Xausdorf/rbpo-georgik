@@ -2,8 +2,8 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0.401 AS build
 WORKDIR /src
 
 COPY global.json ./
-COPY src/GetFast.Api/GetFast.Api.csproj src/GetFast.Api/
-RUN dotnet restore src/GetFast.Api/GetFast.Api.csproj
+COPY src/GetFast.Api/GetFast.Api.csproj src/GetFast.Api/packages.lock.json src/GetFast.Api/
+RUN dotnet restore --locked-mode src/GetFast.Api/GetFast.Api.csproj
 
 COPY src/GetFast.Api/ src/GetFast.Api/
 RUN dotnet publish src/GetFast.Api/GetFast.Api.csproj \

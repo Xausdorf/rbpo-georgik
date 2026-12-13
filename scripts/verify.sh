@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Run from the repository root in an isolated Linux worker.
+set -euo pipefail
+out="$PWD/reports"
+mkdir -p "$out"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+fail=0
+run() {
+  local name=$1 rc=0
+  shift
+  "$@" || rc=$?
+  printf '%s %s\n' "$name" "$rc" | tee -a "$out/status.txt"
+  if ((rc)); then fail=1; fi
+}
+: > "$out/status.txt"
+git rev-parse HEAD > "$out/commit.txt"
+git status --porcelain --untracked-files=normal > "$out/tree.txt"
+dotnet --info > "$out/sdk.txt"
+dotnet restore GetFast.sln --locked-mode
+run sast dotnet build src/GetFast.Api -c Release --no-restore -t:Rebuild \
+  -p:EnableNETAnalyzers=true -p:AnalysisModeSecurity=All "-p:ErrorLog=$out/sast.sarif"
+run tests dotnet test GetFast.sln -c Release --no-restore --results-directory "$tmp" --logger 'trx;LogFileName=tests.trx'
+# Exclude process output, connection details and ephemeral data from published reports.
+if [[ -f "$tmp/tests.trx" ]]; then
+  python3 - "$tmp/tests.trx" "$out/tests.trx" <<'PY'
+import sys, xml.etree.ElementTree as ET
+t = ET.parse(sys.argv[1])
+for node in t.iter():
+    for child in list(node):
+        if child.tag.endswith('}Output'):
+            node.remove(child)
+t.write(sys.argv[2], encoding="utf-8", xml_declaration=True)
+PY
+fi
+audit() { dotnet package list GetFast.sln --vulnerable --include-transitive --no-restore --format json > "$out/sca.json"; }
+run sca audit
+dotnet package list GetFast.sln --include-transitive --no-restore --format json > "$out/dependencies.json"
+leaks=ghcr.io/gitleaks/gitleaks:v8.30.1
+trivy=aquasec/trivy:0.77.0
+run secrets docker run --rm -v "$PWD:/repo:ro" -v "$out:/reports" "$leaks" git /repo \
+  --log-opts=HEAD --redact=100 --report-format=json --report-path=/reports/secrets.json --exit-code=0
+run build docker build --iidfile "$tmp/image" -t getfast:candidate .
+if [[ -s "$tmp/image" ]]; then
+  docker image inspect getfast:candidate --format '{{.Id}}' > "$out/image-id.txt"
+  docker save getfast:candidate -o "$tmp/app.tar"
+  scan() { docker run --rm -v "$tmp:/input:ro" -v "$out:/reports" "$trivy" image --input /input/app.tar --quiet "$@"; }
+  run sbom scan --format cyclonedx --output /reports/sbom.cdx.json
+  run image scan --scanners vuln --format json --output /reports/image.json
+fi
+for img in "$leaks" "$trivy"; do docker image inspect "$img" --format '{{json .RepoDigests}}'; done > "$out/tools.txt"
+exit "$fail"
