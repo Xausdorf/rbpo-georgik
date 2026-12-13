@@ -17,6 +17,9 @@ run() {
 git rev-parse HEAD > "$out/commit.txt"
 git status --porcelain --untracked-files=normal > "$out/tree.txt"
 dotnet --info > "$out/sdk.txt"
+dotnet restore GetFast.sln --force-evaluate
+cp src/GetFast.Api/packages.lock.json "$out/api.lock.json"
+cp tests/GetFast.Api.Tests/packages.lock.json "$out/test.lock.json"
 dotnet restore GetFast.sln --locked-mode
 run sast dotnet build src/GetFast.Api -c Release --no-restore -t:Rebuild \
   -p:EnableNETAnalyzers=true -p:AnalysisModeSecurity=All "-p:ErrorLog=$out/sast.sarif"
@@ -43,6 +46,7 @@ run secrets docker run --rm -v "$PWD:/repo:ro" -v "$out:/reports" "$leaks" git /
 run build docker build --iidfile "$tmp/image" -t getfast:candidate .
 if [[ -s "$tmp/image" ]]; then
   docker image inspect getfast:candidate --format '{{.Id}}' > "$out/image-id.txt"
+  run dast bash scripts/dast.sh
   docker save getfast:candidate -o "$tmp/app.tar"
   scan() { docker run --rm -v "$tmp:/input:ro" -v "$out:/reports" "$trivy" image --input /input/app.tar --quiet "$@"; }
   run sbom scan --format cyclonedx --output /reports/sbom.cdx.json
