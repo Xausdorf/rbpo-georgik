@@ -125,7 +125,7 @@ public sealed class DeliveryService(GetFastDbContext db, ReceiptCodes codes, ILo
 
     public async Task<IResult> Deliver(Guid courier, Guid id, Confirmation request)
     {
-        // Only a failed comparison may retry. Recheck assignment and quota on each new version.
+        // Повторяем только запись ошибки. Заново проверяем назначение и остаток попыток.
         for (var retry = 0; ; retry++)
         {
             var s = await db.Assigned(courier).SingleOrDefaultAsync(x => x.Id == id);
@@ -176,7 +176,7 @@ public sealed class DeliveryService(GetFastDbContext db, ReceiptCodes codes, ILo
         return Results.NoContent();
     }
 
-    // One SaveChanges transaction covers the update guarded by xmin and its audit row.
+    // SaveChanges проверяет xmin и сохраняет отправление вместе с событием за одну транзакцию.
     private async Task Save(Shipment s, Snapshot? old, Guid? actor, string role, string action, string? reason = null)
     {
         db.Events.Add(new ShipmentEvent

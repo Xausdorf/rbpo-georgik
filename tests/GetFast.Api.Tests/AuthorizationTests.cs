@@ -125,7 +125,7 @@ public sealed class AuthorizationTests(PostgreSqlFixture database) : IClassFixtu
         var path = endpoint.RoutePattern.RawText!;
         if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
         {
-            Assert.True(path is "/health" or "/auth/register" or "/auth/login" or "/track/{trackNumber}" or "/track/{trackNumber}/reschedule", $"Анонимный доступ запрещён: {path}");
+            Assert.True(path is "/health" or "/auth/register" or "/auth/login" or "/track/{trackNumber}" or "/track/{trackNumber}/reschedule", $"Для {path} нужен вход.");
             return;
         }
         var policies = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>();

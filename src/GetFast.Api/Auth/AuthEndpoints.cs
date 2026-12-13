@@ -14,13 +14,13 @@ public static class AuthEndpoints
         endpoints.MapPost("/auth/register", RegisterAsync)
             .AllowAnonymous()
             .WithName("RegisterSender")
-            .WithSummary("Зарегистрировать отправителя")
+            .WithSummary("Создать учётную запись отправителя")
             .Produces<RegisteredSenderResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem();
         endpoints.MapPost("/auth/login", LoginAsync)
             .AllowAnonymous()
             .WithName("Login")
-            .WithSummary("Войти и получить токен на 30 минут")
+            .WithSummary("Получить токен для входа на 30 минут")
             .Produces<LoginResponse>()
             .Produces(StatusCodes.Status401Unauthorized)
             .ProducesValidationProblem();
@@ -33,7 +33,7 @@ public static class AuthEndpoints
         {
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
-                ["credentials"] = ["Нужны корректный email (до 256 символов) и пароль (до 128 символов)."]
+                ["credentials"] = ["Введите адрес электронной почты длиной до 256 символов и пароль до 128 символов."]
             });
         }
 
@@ -74,7 +74,7 @@ public static class AuthEndpoints
     private static async Task<IResult> LoginAsync(LoginRequest request, UserManager<AppUser> users, JwtTokenService tokens)
     {
         if (!ValidCredentials(request.Email, request.Password))
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["credentials"] = ["Нужны корректные email и пароль."] });
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["credentials"] = ["Проверьте адрес электронной почты и пароль."] });
 
         var user = await users.FindByEmailAsync(request.Email.Trim());
         if (user is null || !await users.CheckPasswordAsync(user, request.Password))
@@ -85,5 +85,5 @@ public static class AuthEndpoints
 
     private static IResult IdentityError(IdentityResult result) => Results.ValidationProblem(
         result.Errors.GroupBy(error => error.Code)
-            .ToDictionary(group => group.Key, _ => new[] { "Учётная запись не создана: проверьте email и требования к паролю." }));
+            .ToDictionary(group => group.Key, _ => new[] { "Не удалось зарегистрироваться. Проверьте адрес электронной почты и требования к паролю." }));
 }

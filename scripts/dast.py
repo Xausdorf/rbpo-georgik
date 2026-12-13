@@ -1,4 +1,5 @@
-"""Passive checks for the disposable GetFast image. Never persist credentials or bodies."""
+"""Пассивная проверка одноразового стенда. В отчёт попадают только обезличенные результаты."""
+from datetime import datetime, timedelta, timezone
 import http.client
 import json
 import os
@@ -38,12 +39,23 @@ def request(role, path, status, payload=None):
     assert response.status == status, (role, method, pattern, response.status)
     assert row["no_store"] and row["nosniff"]
     result = json.loads(body) if body else {}
-    if role == "owner" and (path.endswith("/code") or (path == "/shipments" and status == 201)):
+    if role == "owner" and ((path.endswith("/code") and status == 200) or
+                            (path == "/shipments" and status == 201)):
+        assert re.fullmatch(r"[0-9]{6}", result["code"])
         codes.append(result["code"])
     else:
-        row["code_absent"] = all(('"' + code + '"') not in body for code in codes)
-        assert row["code_absent"] and '"codeMac"' not in body
+        row["code_absent"] = not any(
+            re.search(r"(?<![0-9A-Za-z])" + code + r"(?![0-9A-Za-z])", body) for code in codes)
+        assert row["code_absent"] and '"codeMac"' not in body and '"code":' not in body
     return result
+
+
+def checkpoint(stage):
+    # Следующий запрос ждёт, пока хост проверит БД и журнал именно в этом состоянии.
+    Path("/private/codes").write_text(json.dumps(codes))
+    print("CHECK " + stage, flush=True)
+    if input() != "ok":
+        raise RuntimeError("Проверка кода не завершилась")
 
 
 def alerts():
@@ -54,7 +66,7 @@ def alerts():
                 break
         time.sleep(1)
     else:
-        raise RuntimeError("Passive queue did not drain")
+        raise RuntimeError("ZAP не успел обработать очередь")
     return zap("alert/view/alertsSummary/?baseurl=" + TARGET)["alertsSummary"]
 
 
@@ -66,7 +78,7 @@ def run():
         except (OSError, http.client.HTTPException):
             time.sleep(1)
     else:
-        raise RuntimeError("ZAP failed to start")
+        raise RuntimeError("ZAP не запустился")
     request("anonymous", "/health", 200)
     request("anonymous", "/dispatch/shipments", 401)
     request("anonymous", "/courier/tasks", 401)
@@ -92,11 +104,16 @@ def run():
     task = "/courier/tasks/" + sid
     assign = "/dispatch" + card + "/assign"
     track = "/track/" + item["tracking"]
+    checkpoint("created")
     request("anonymous", card, 401)
     request("owner", card, 200)
     request("other", card, 404)
     request("other", card + "/code", 404, {})
     request("owner", card + "/code", 200, {})
+    assert codes[0] != codes[1]
+    checkpoint("reissued")
+    request("owner", card, 200)
+    request("owner", card + "/events", 200)
     request("courier", task, 404)
     request("owner", assign, 403, {"courierId": courier})
     request("dispatcher", assign, 204, {"courierId": courier})
@@ -106,15 +123,55 @@ def run():
     request("dispatcher", assign, 204, {"courierId": courier})
     request("courier", task, 200)
     request("dispatcher", "/dispatch/shipments", 200)
-    request("courier", task + "/deliver", 400, {"code": codes[0]})
+    for _ in range(4):
+        request("courier", task + "/deliver", 400, {"code": codes[0]})
+    request("anonymous", track, 200)
+    request("dispatcher", "/dispatch" + card + "/events", 200)
+    checkpoint("four_errors")
     request("courier", task + "/deliver", 204, {"code": codes[1]})
     request("courier", task, 404)
     request("dispatcher", "/dispatch" + card + "/events", 200)
     public = request("anonymous", track, 200)
     assert set(public) == {"status", "expected", "attempts"} and public["status"] == "Delivered"
     report["public_fields"] = sorted(public)
+    checkpoint("delivered")
+
+    # Вторая посылка проходит перенос, блокировку и возврат.
+    parcel = request("owner", "/shipments", 201, form)
+    task = "/courier/tasks/" + parcel["id"]
+    dispatch = "/dispatch/shipments/" + parcel["id"]
+    track = "/track/" + parcel["tracking"]
+    order = {"courierId": courier}
+    request("dispatcher", dispatch + "/assign", 204, order)
+    request("courier", task + "/pickup", 204, {})
+    request("dispatcher", dispatch + "/assign", 204, order)
+    request("courier", task + "/failed", 204, {"reason": "Absent"})
+    day = datetime.now(timezone.utc).date() + timedelta(days=3)
+    request("anonymous", track + "/reschedule", 204, {"lastFour": "1234", "expected": day.isoformat()})
+    assert request("anonymous", track, 200)["expected"] == day.isoformat()
+    checkpoint("rescheduled")
+    request("dispatcher", dispatch + "/assign", 204, order)
+    wrong = "654321" if codes[2] == "123456" else "123456"
+    for _ in range(5):
+        request("courier", task + "/deliver", 400, {"code": wrong})
+    request("courier", task + "/deliver", 409, {"code": codes[2]})
+    request("owner", "/shipments/" + parcel["id"] + "/code", 409, {})
+    events = request("dispatcher", dispatch + "/events", 200)
+    assert events[-1]["action"] == "Blocked"
+    request("courier", "/courier/tasks", 200)
+    request("dispatcher", "/dispatch/shipments", 200)
+    request("anonymous", track, 200)
+    checkpoint("blocked")
+    request("courier", task + "/failed", 204, {"reason": "Blocked"})
+    request("dispatcher", dispatch + "/return", 204, dict(order, reason="Blocked"))
+    request("courier", task, 200)
+    request("courier", task + "/return", 204, {})
+    request("courier", task, 404)
+    request("dispatcher", dispatch + "/events", 200)
+    assert request("anonymous", track, 200)["status"] == "Returned"
+    checkpoint("returned")
     report["cumulative_alerts"] = alerts()
-    # Preserve rule IDs and paths, discard payloads, headers and evidence containing test credentials.
+    # Убираем тела, заголовки и параметры пути. Оставляем номер правила и маршрут.
     items = zap("alert/view/alerts/?baseurl=" + TARGET + "&start=0&count=1000")["alerts"]
     report["alerts"] = []
     for item in items:
@@ -124,7 +181,6 @@ def run():
         report["alerts"].append(dict(rule=item["pluginId"], name=item["alert"], risk=item["risk"], path=route))
     report["proxied"] = int(zap("core/view/numberOfMessages/?baseurl=" + TARGET)["numberOfMessages"])
     assert report["proxied"] >= len(rows)
-    Path("/private/codes").write_text(json.dumps(codes))
     report["complete"] = True
 
 

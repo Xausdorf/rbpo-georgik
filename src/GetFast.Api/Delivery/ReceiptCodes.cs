@@ -13,7 +13,7 @@ public sealed class ReceiptCodes
         var secret = config["Delivery:Key"];
         if (string.IsNullOrWhiteSpace(secret) || Encoding.UTF8.GetByteCount(secret) < 32 ||
             secret == config["Jwt:SigningKey"])
-            throw new InvalidOperationException("Delivery__Key должен быть отдельным случайным ключом не короче 32 байт.");
+            throw new InvalidOperationException("Для Delivery__Key создайте отдельный случайный ключ длиной от 32 байт.");
         key = Encoding.UTF8.GetBytes(secret);
     }
 

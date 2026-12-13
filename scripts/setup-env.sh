@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# One local set per fresh Compose volume. Never replace keys on a running database.
+# Один набор ключей на новый том Compose. При повторном запуске сохраняем прежние значения.
 set -euo pipefail
 umask 077
 set -C
-if [[ -e .env ]]; then echo "Существующий .env оставлен без изменений."; exit 0; fi
+if [[ -e .env ]]; then echo "Файл .env уже есть. Сохраняем его настройки."; exit 0; fi
 command -v openssl >/dev/null
 db=$(openssl rand -hex 24)
 jwt=$(openssl rand -hex 48)

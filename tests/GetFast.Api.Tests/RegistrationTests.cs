@@ -110,7 +110,7 @@ public sealed class RegistrationTests(PostgreSqlFixture database) : IClassFixtur
         }
     }
 
-    // Оба реальных запроса проходят проверку до первого INSERT; запись выполняет настоящий PostgreSQL.
+    // Оба запроса проходят проверку до первого INSERT в PostgreSQL.
     private sealed class ConcurrentRegistrationValidator(string email) : IUserValidator<AppUser>
     {
         private readonly TaskCompletionSource _bothValidated = new(TaskCreationOptions.RunContinuationsAsynchronously);

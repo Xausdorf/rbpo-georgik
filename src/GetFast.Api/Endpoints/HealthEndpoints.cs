@@ -17,7 +17,7 @@ public static class HealthEndpoints
         })
         .AllowAnonymous()
         .WithName("Health")
-        .WithSummary("Проверить доступность API и PostgreSQL")
+        .WithSummary("Проверить, отвечает ли API и есть ли связь с PostgreSQL")
         .Produces<HealthResponse>()
         .Produces<HealthResponse>(StatusCodes.Status503ServiceUnavailable);
     }

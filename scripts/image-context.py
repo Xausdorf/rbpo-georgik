@@ -1,4 +1,4 @@
-"""Measure runtime restrictions and inventory privileged file modes without executing files."""
+"""Проверяем права контейнера и флаги SUID/SGID, не запуская файлы из образа."""
 import json
 import subprocess
 import sys
@@ -21,7 +21,7 @@ with subprocess.Popen(["docker", "export", name], stdout=subprocess.PIPE) as exp
             if entry.isfile() and entry.mode & 0o6000:
                 result["setid_files"].append({"file": entry.name, "mode": oct(entry.mode)})
     if export.wait():
-        raise RuntimeError("docker export failed")
+        raise RuntimeError("Не удалось экспортировать контейнер.")
 print(json.dumps(result, indent=2))
 assert result["user"].split(":")[0] not in ("", "0", "root")
 assert "ALL" in result["cap_drop"] and not result["privileged"] and not result["ports"]

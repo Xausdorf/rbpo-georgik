@@ -10,7 +10,7 @@ public sealed class GetFastDbContextFactory : IDesignTimeDbContextFactory<GetFas
         var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection");
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            throw new InvalidOperationException("Укажите ConnectionStrings__DefaultConnection для команд EF Core.");
+            throw new InvalidOperationException("Перед запуском EF Core задайте ConnectionStrings__DefaultConnection.");
         }
 
         return new GetFastDbContext(new DbContextOptionsBuilder<GetFastDbContext>()

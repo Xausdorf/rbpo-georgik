@@ -15,7 +15,7 @@ public sealed class JwtSettings
         var value = configuration["Jwt:SigningKey"];
         if (string.IsNullOrWhiteSpace(value) || Encoding.UTF8.GetByteCount(value) < 32)
         {
-            throw new InvalidOperationException("Укажите Jwt__SigningKey: случайный ключ длиной не менее 32 байт UTF-8.");
+            throw new InvalidOperationException("Для Jwt__SigningKey задайте случайный ключ длиной от 32 байт в UTF-8.");
         }
 
         SigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(value));

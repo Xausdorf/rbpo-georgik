@@ -32,7 +32,7 @@ var app = builder.Build();
 if (string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString("DefaultConnection")))
 {
     throw new InvalidOperationException(
-        "Укажите ConnectionStrings:DefaultConnection через переменную окружения ConnectionStrings__DefaultConnection.");
+        "Для ConnectionStrings:DefaultConnection задайте строку подключения в переменной ConnectionStrings__DefaultConnection.");
 }
 
 _ = app.Services.GetRequiredService<JwtSettings>();

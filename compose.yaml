@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-getfast}
       POSTGRES_USER: ${POSTGRES_USER:-getfast}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Укажите POSTGRES_PASSWORD в локальном .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в файле .env}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -25,13 +25,13 @@ services:
       dockerfile: Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
-      Delivery__Key: ${DELIVERY_KEY:?Укажите отдельный DELIVERY_KEY}
-      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Укажите JWT_SIGNING_KEY в локальном .env}
+      Delivery__Key: ${DELIVERY_KEY:?Задайте отдельный ключ DELIVERY_KEY в .env}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Задайте JWT_SIGNING_KEY в файле .env}
       Seed__CourierEmail: ${SEED_COURIER_EMAIL:-}
       Seed__CourierPassword: ${SEED_COURIER_PASSWORD:-}
       Seed__DispatcherEmail: ${SEED_DISPATCHER_EMAIL:-}
       Seed__DispatcherPassword: ${SEED_DISPATCHER_PASSWORD:-}
-      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-getfast};Username=${POSTGRES_USER:-getfast};Password=${POSTGRES_PASSWORD:?Укажите POSTGRES_PASSWORD в локальном .env}"
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-getfast};Username=${POSTGRES_USER:-getfast};Password=${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в файле .env}"
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     depends_on:

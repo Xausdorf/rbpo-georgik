@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# An ephemeral lab. No published ports, external targets, active scan or crawler.
+# Одноразовая сеть без публикации портов. ZAP только наблюдает за запросами клиента.
 set -euo pipefail
 out="$PWD/reports"
 mkdir -p "$out"
@@ -40,26 +40,8 @@ docker run -d --name "$api" --network "$net" --cap-drop=ALL --security-opt=no-ne
   -e ConnectionStrings__DefaultConnection -e Jwt__SigningKey -e Delivery__Key \
   -e Seed__CourierEmail=courier@example.invalid -e Seed__CourierPassword \
   -e Seed__DispatcherEmail=dispatcher@example.invalid -e Seed__DispatcherPassword "$image" >/dev/null
-# ZAP and the client share the API container's loopback interface.
+# ZAP и клиент обращаются к API через общий loopback.
 docker run -d --name "$zap" --network "container:$api" "$scanner" zap.sh -daemon \
   -host 127.0.0.1 -port 8090 -config api.disablekey=true -config autoupdate.checkOnStart=false >/dev/null
-docker run --rm --network "container:$api" -e Seed__CourierPassword -e Seed__DispatcherPassword \
-  -v "$PWD/scripts/dast.py:/dast.py:ro" -v "$tmp:/private" "$py" python /dast.py > "$out/dast.json"
+python3 scripts/check-codes.py "$api" "$db" "$tmp" "$out" "$py"
 python3 scripts/image-context.py "$api" > "$out/image-context.json"
-docker logs "$api" > "$tmp/log" 2>&1
-docker exec "$db" pg_dump -U postgres --data-only -d getfast > "$tmp/data"
-python3 - "$tmp" "$out" <<'PY'
-from pathlib import Path
-import json,re,sys
-temp,out=map(Path,sys.argv[1:])
-codes=json.loads((temp/'codes').read_text())
-assert len(codes)==2 and len(set(codes))==2
-def count(path):
-    data=path.read_text()
-    return sum(len(re.findall(r'(?<![0-9a-zA-Z])'+code+r'(?![0-9a-zA-Z])',data)) for code in codes)
-sms=(temp/'log').read_text().count('SMS stub:')
-checks={'issued_values':len(codes), 'sms_status_messages':sms,
-        'log_hits':count(temp/'log'), 'db_dump_hits':count(temp/'data')}
-(out/'code-check.json').write_text(json.dumps(checks,indent=2)+'\n')
-assert sms>0 and checks['log_hits']==checks['db_dump_hits']==0
-PY

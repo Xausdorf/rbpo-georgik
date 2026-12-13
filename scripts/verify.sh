@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Run from the repository root in an isolated Linux worker.
+# Запускайте из корня репозитория на отдельной машине с Linux.
 set -euo pipefail
 out="$PWD/reports"
 if [[ -d "$out" && -n $(ls -A "$out") ]]; then
-  echo "Use a fresh checkout or move the previous reports directory first." >&2
+  echo "Сначала перенесите старые отчёты из reports или откройте чистую копию проекта." >&2
   exit 1
 fi
 mkdir -p "$out"
@@ -25,7 +25,7 @@ dotnet restore GetFast.sln --locked-mode
 run sast dotnet build src/GetFast.Api -c Release --no-restore -t:Rebuild \
   -p:EnableNETAnalyzers=true -p:AnalysisModeSecurity=All "-p:ErrorLog=$out/sast.sarif"
 run tests dotnet test GetFast.sln -c Release --no-restore --results-directory "$tmp" --logger 'trx;LogFileName=tests.trx'
-# Exclude process output, connection details and ephemeral data from published reports.
+# В выводе тестов могут остаться параметры подключения и временные данные.
 if [[ -f "$tmp/tests.trx" ]]; then
   python3 - "$tmp/tests.trx" "$out/tests.trx" <<'PY'
 import sys, xml.etree.ElementTree as ET

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -23,7 +24,7 @@ public sealed class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<Po
     private Guid first, second;
     private readonly PickupPause pause = new();
 
-    // Pause K1 after EF has loaded the assignment but before the versioned UPDATE.
+    // K1 уже прочитал назначение. Дадим диспетчеру сменить курьера до записи.
     private sealed class PickupPause : SaveChangesInterceptor
     {
         public Guid Target { get; set; }
@@ -167,6 +168,13 @@ public sealed class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<Po
         Assert.Equal(140m, (await Get(owner, $"/shipments/{p.Id}")).GetProperty("cost").GetDecimal());
     }
 
+    private static async Task AssertTaskHidden(HttpClient courier, string path)
+    {
+        using var response = await courier.GetAsync(path);
+        Assert.Equal(NotFound, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsByteArrayAsync());
+    }
+
     [Fact]
     public async Task DispatchAndCourier_OnlyActiveAssignmentAllowsWork()
     {
@@ -181,12 +189,13 @@ public sealed class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<Po
         await Post(dispatcher, d + "/assign", new { courierId = Guid.NewGuid() }, BadRequest);
         Assert.Equal(1, (await History(p.Id)).GetArrayLength());
         await Assign(p.Id, first);
-        Assert.Equal(NotFound, (await k2.GetAsync(url)).StatusCode);
+        await AssertTaskHidden(k2, url);
+        await AssertTaskHidden(k2, $"/courier/tasks/{Guid.NewGuid()}");
         await Post(k2, url + "/pickup", new { }, NotFound);
         await Post(k1, url + "/deliver", new { p.Code }, Conflict);
         Assert.Equal(2, (await History(p.Id)).GetArrayLength());
         await Post(k1, url + "/pickup", new { });
-        Assert.Equal(NotFound, (await k1.GetAsync(url)).StatusCode);
+        await AssertTaskHidden(k1, url);
         await Post(owner, $"/shipments/{p.Id}/cancel", new { }, Conflict);
         Assert.False((await owner.PutAsJsonAsync($"/shipments/{p.Id}", new { address = "changed" })).IsSuccessStatusCode);
         await Assign(p.Id, first);
@@ -203,7 +212,7 @@ public sealed class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<Po
         await Post(k1, url + "/return", new { }, NotFound);
         await Post(k2, url + "/return", new { });
         await Post(owner, $"/shipments/{p.Id}/code", new { }, Conflict);
-        Assert.Equal(NotFound, (await k2.GetAsync(url)).StatusCode);
+        await AssertTaskHidden(k2, url);
         Assert.Equal("Returned", (await Get(owner, $"/shipments/{p.Id}")).GetProperty("status").GetString());
     }
 
@@ -222,12 +231,13 @@ public sealed class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<Po
         }
         finally { pause.Continue.TrySetResult(); }
         Assert.Equal(Conflict, (await pending).StatusCode);
-        Assert.Equal(NotFound, (await k1.GetAsync(url)).StatusCode);
+        await AssertTaskHidden(k1, url);
         Assert.Empty((await Get(k1, "/courier/tasks")).EnumerateArray());
         var events = await History(p.Id);
         Assert.Equal(3, events.GetArrayLength());
         Assert.Equal(second, events[2].GetProperty("newCourier").GetGuid());
         Assert.Equal("AwaitingPickup", events[2].GetProperty("newStatus").GetString());
+        Assert.Equal(OK, (await k2.GetAsync(url)).StatusCode);
         await Post(k2, url + "/pickup", new { });
         Assert.Equal(4, (await History(p.Id)).GetArrayLength());
     }
@@ -330,16 +340,23 @@ public sealed class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<Po
             : (results[0].IsSuccessStatusCode ? "Delivered" : "Failed");
         Assert.Equal(expected, after[before].GetProperty("newStatus").GetString());
         Assert.Equal(expected, (await Get(owner, $"/shipments/{p.Id}")).GetProperty("status").GetString());
-        Assert.Equal(NotFound, (await k1.GetAsync(url)).StatusCode);
+        await AssertTaskHidden(k1, url);
     }
 
     [Fact]
     public async Task PublicView_OnlyThreeFields_BoundedReschedulingAndDispatcherRecovery()
     {
-        var sample = new HashSet<string>();
-        for (var i = 0; i < 8; i++) sample.Add((await Create()).Tracking);
-        Assert.Equal(8, sample.Count);
-        Assert.All(sample, t => Assert.Matches("^[A-F0-9]{32}$", t));
+        var sample = new List<BigInteger>();
+        for (var i = 0; i < 8; i++)
+        {
+            var number = (await Create()).Tracking;
+            Assert.Matches("^[A-F0-9]{32}$", number);
+            sample.Add(new BigInteger(Convert.FromHexString(number), isUnsigned: true, isBigEndian: true));
+        }
+        Assert.Equal(8, sample.Distinct().Count());
+        var steps = sample.Zip(sample.Skip(1), (left, right) => right - left).ToArray();
+        Assert.DoesNotContain(steps, step => BigInteger.Abs(step).IsOne);
+        Assert.True(steps.Distinct().Skip(1).Any(), "У всех трек-номеров один и тот же шаг.");
         var p = await EnRoute();
         var path = $"/track/{p.Tracking}";
         var body = await Get(guest, path);
@@ -375,7 +392,7 @@ public sealed class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<Po
         var task = $"/courier/tasks/{p.Id}";
         Assert.Equal(OK, (await k1.GetAsync(task)).StatusCode);
         await Post(owner, $"/shipments/{p.Id}/cancel", new { });
-        Assert.Equal(NotFound, (await k1.GetAsync(task)).StatusCode);
+        await AssertTaskHidden(k1, task);
         await Post(k1, task + "/pickup", new { }, NotFound);
         await Post(owner, $"/shipments/{p.Id}/code", new { }, Conflict);
         var log = await History(p.Id);
