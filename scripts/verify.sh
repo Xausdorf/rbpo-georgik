@@ -33,9 +33,9 @@ for node in t.iter():
 t.write(sys.argv[2], encoding="utf-8", xml_declaration=True)
 PY
 fi
-audit() { dotnet package list GetFast.sln --vulnerable --include-transitive --no-restore --format json > "$out/sca.json"; }
+audit() { dotnet list GetFast.sln package --vulnerable --include-transitive --no-restore --format json > "$out/sca.json"; }
 run sca audit
-dotnet package list GetFast.sln --include-transitive --no-restore --format json > "$out/dependencies.json"
+dotnet list GetFast.sln package --include-transitive --no-restore --format json > "$out/dependencies.json"
 leaks=ghcr.io/gitleaks/gitleaks:v8.30.1
 trivy=aquasec/trivy:0.77.0
 run secrets docker run --rm -v "$PWD:/repo:ro" -v "$out:/reports" "$leaks" git /repo \
