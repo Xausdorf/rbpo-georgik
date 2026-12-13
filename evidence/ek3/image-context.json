@@ -1,0 +1,13 @@
+{
+  "image": "sha256:27d5d48919f8e4aea8b5e723b2598f3238a1bb471e9ed2c0592bbea77ad04ed8",
+  "user": "1654",
+  "cap_drop": [
+    "ALL"
+  ],
+  "security_opt": [
+    "no-new-privileges:true"
+  ],
+  "ports": {},
+  "privileged": false,
+  "setid_files": []
+}
