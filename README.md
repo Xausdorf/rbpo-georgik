@@ -1,151 +1,100 @@
-# GetFast
+# GetFast · ЕК3
 
-Учебный веб-API городской курьерской службы. Назначение, роли и сценарии — в [паспорте проекта](PROJECT.md), ссылки на требования, угрозы и решения — там же.
+Учебное API курьерской доставки. Отправитель оформляет посылку, диспетчер назначает курьера, курьер подтверждает вручение одноразовым кодом. Получатель проверяет статус по трек-номеру без входа.
 
-## Текущее состояние
+**С чего начать** — [индекс свидетельств](docs/evidence-index.md) связывает требования с тестами и первичными результатами. [Реестр](docs/findings-register.md) объясняет сигналы сканеров. [Решение о выпуске](docs/release-decision.md) показывает, какие условия выполнены и где заканчивается допуск.
 
-Реализована минимальная техническая основа для EK1:
+| Материалы | Ссылки |
+| --- | --- |
+| Продукт и безопасность | [Паспорт](PROJECT.md) · [SR-01–10](docs/security-requirements.md) · [T-01–10 и схема](docs/threat-model.md) · [D-01–03](docs/design-decisions.md) |
+| Реализация | [API](src/GetFast.Api/Endpoints/RoleEndpoints.cs) · [Правила доставки](src/GetFast.Api/Delivery/DeliveryService.cs) · [БД](src/GetFast.Api/Data) · [Тесты](tests/GetFast.Api.Tests) |
+| Проверки | [Workflow](.github/workflows/verify.yml) · [Сценарий CI](scripts/verify.sh) · [Исходные отчёты](evidence/rc) · [Состояние до обновления](evidence/before) |
+| Команда | [Вклад M1–M3](CONTRIBUTIONS.md) · [Использование ИИ](AI_USAGE.md) |
 
-- ASP.NET Core Web API на .NET 10;
-- общий `GetFastDbContext` и подключение к PostgreSQL через EF Core;
-- `GET /health`: `200` и `{"status":"healthy"}` при доступной базе, `503` и `{"status":"unhealthy"}` при отказе подключения;
-- Swagger UI и OpenAPI в окружении `Development`;
-- контейнерный запуск и интеграционные тесты с настоящим PostgreSQL через Testcontainers.
+## Как получить проверенную версию
 
-Реализована часть D-02: Identity и роли `Sender`, `Courier`, `Dispatcher`, регистрация отправителя, вход с JWT на 30 минут, политики ролей и запрет анонимного доступа по умолчанию. `GET /courier/tasks` и `GET /dispatch/shipments` пока возвращают пустые массивы для проверки полномочий. Группа `/shipments` подготовлена для методов M2.
-
-Модель отправлений и D-01/D-03 ещё планируются. Проверки ролей не подтверждают проверку владельца отправления, назначенного курьера или полный критерий SR-03.
-
-## Запуск через Docker Compose
-
-Нужен Docker Desktop с Linux-контейнерами и Docker Compose. Отдельный SDK для этого способа запуска не нужен: сборка выполняется в Docker.
-
-В корне репозитория создайте локальный `.env`, если его ещё нет:
-
-```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-Замените все `CHANGE_ME` в `.env` собственными случайными значениями. `JWT_SIGNING_KEY` должен содержать не менее 32 байт UTF-8; удобно использовать 64 шестнадцатеричных символа, полученных из 32 случайных байт. Для пароля PostgreSQL используйте буквы и цифры. Пароли сотрудников должны удовлетворять стандартным правилам Identity: от 6 символов, заглавная и строчная буквы, цифра и специальный символ. Не добавляйте `.env` в Git. Адреса `@example.invalid` — синтетические локальные учётные записи.
-
-```powershell
-docker compose up --build
-```
-
-Compose ждёт готовности PostgreSQL, затем запускает API. В Development API применяет миграции Identity и создаёт курьера и диспетчера из `.env`. Повторный запуск сохраняет учётные записи; конфликт email с другой ролью или несовпадение пароля останавливает запуск, не повышает права и не сбрасывает пароль.
-
-По умолчанию API доступен на `http://localhost:8080`, PostgreSQL — на `localhost:5432`; оба порта опубликованы только на локальном интерфейсе. Если порт занят, измените `API_PORT` или `POSTGRES_PORT` в `.env`.
-
-В другом терминале:
-
-```powershell
-Invoke-RestMethod http://localhost:8080/health
-```
-
-Ожидается `status: healthy` и HTTP `200`. В `Development` Swagger UI открывается по адресу [http://localhost:8080/swagger](http://localhost:8080/swagger). В `Production` Swagger отсутствует.
-
-Остановка:
-
-```powershell
-docker compose down
-```
-
-Данные PostgreSQL сохраняются в Docker volume.
-
-## macOS и Linux: контейнерный запуск
-
-Откройте Docker Desktop. В корне репозитория:
+Начните с чистого клона сдаваемого снимка. Полный SHA проверенного кода лежит в [commit.txt](evidence/rc/commit.txt). Коммит с материалами защиты содержит те же исходники и тесты. Проверьте это из корня репозитория.
 
 ```bash
-[ -f .env ] || cp .env.example .env
+candidate=$(cat evidence/rc/commit.txt)
+git show -s --format='%H %s' "$candidate"
+git diff --exit-code "$candidate" HEAD -- src tests scripts .github .config .dockerignore .env.example compose.yaml Dockerfile global.json GetFast.sln
 ```
 
-Замените все `CHANGE_ME` в локальном `.env` по требованиям раздела «Запуск через Docker Compose»: ключ `JWT_SIGNING_KEY` — не менее 32 байт UTF-8, пароль PostgreSQL — из букв и цифр, пароли сотрудников — от 6 символов с заглавной и строчной буквами, цифрой и специальным символом.
+Ожидается пустой diff и код выхода 0. Для проверки контрольных сумм на Linux выполните `(cd evidence && sha256sum -c SHA256SUMS)`, на macOS — `(cd evidence && shasum -a 256 -c SHA256SUMS)`.
 
-По умолчанию используются `API_PORT=8080` и `POSTGRES_PORT=5432`. Если порты заняты, измените их в `.env` и используйте выбранный `API_PORT` в запросе проверки и адресе Swagger. Для стандартного порта:
+## Локальный запуск
+
+Понадобятся Docker с Linux-контейнерами и Compose v2, Bash и OpenSSL. Для тестов нужен .NET SDK 10.0.405 с доступом к Docker. Первый запуск скачивает пакеты и образы. Используйте отдельную рабочую копию, чистую тестовую БД и только вымышленные данные.
 
 ```bash
+bash scripts/setup-env.sh
+docker compose config -q
 docker compose up --build -d
-curl --fail --show-error http://localhost:8080/health
+docker compose ps
+curl --retry 15 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:8080/health
 ```
 
-Ожидается `{"status":"healthy"}`, Swagger — `http://localhost:8080/swagger` при стандартном порте. Для остановки: `docker compose down`. Для тестов нужен .NET 10 SDK, команды из раздела «Проверки» одинаковы для PowerShell, bash и zsh.
+Ожидаются два запущенных контейнера и `{"status":"healthy"}`. При недоступной БД работающий API отвечает `503`. Локальный [Swagger](http://127.0.0.1:8080/swagger) доступен в Development. Compose публикует только loopback, по умолчанию порты 8080 и 5432. Если они заняты, смените `API_PORT` и `POSTGRES_PORT` в локальном `.env`.
 
-## Запуск API через .NET SDK
+Сценарий не заменяет существующий `.env`. В старом файле ЕК1 потребуется добавить `DELIVERY_KEY` из отдельного `openssl rand -hex 48`. Ключи JWT и HMAC должны различаться и иметь длину от 32 байт каждый. Начальные пароли привязаны к данным в томе. Не публикуйте `.env`, авторизационные заголовки и тела с кодами. `docker compose down` останавливает стенд с сохранением тома.
 
-Нужен .NET 10 SDK. Файл `global.json` допускает стабильные версии SDK 10.0 с актуальным feature band.
+## Один полный сценарий в Swagger
 
-Сначала подготовьте `.env` как выше и запустите только базу:
+1. Создайте отправителя через `POST /auth/register` с учебным email и новым паролем. Войдите через `POST /auth/login`. В Authorize вставьте только значение `accessToken`. Для смены роли выполните Logout и войдите под нужной учётной записью из локального `.env`.
+2. Отправителем вызовите `POST /shipments` с телом ниже. Ожидается `201`, цена 140 ₽, GUID, трек и код. Сохраните код только на время демонстрации. Карточка владельца по `GET /shipments/{id}` его уже не возвращает.
+3. Под диспетчером получите GUID курьера через `GET /dispatch/couriers`. Передайте его в `POST /dispatch/shipments/{id}/assign` как `{"courierId":"<GUID>"}`. Ожидается `204`. Курьер читает `GET /courier/tasks/{id}` и выполняет `POST /courier/tasks/{id}/pickup`. После забора прежнее задание возвращает `404`.
+4. Диспетчер повторяет назначение для доставки. Курьер вызывает `POST /courier/tasks/{id}/deliver` с `{"code":"<шесть цифр>"}`. Код передаётся строкой, чтобы сохранить начальные нули. Ожидается `204`. Повторный запрос курьера получает `404`. По `GET /track/{trackNumber}` видны только `Delivered`, дата и число попыток.
+5. Альтернативный путь начинается в `InTransit`. Курьер вызывает `/failed` с `{"reason":"Absent"}`. Получатель отправляет в `POST /track/{trackNumber}/reschedule` последние четыре цифры в `lastFour` и новую будущую дату `expected` в формате YYYY-MM-DD. Диспетчер повторяет назначение или оформляет возврат через `POST /dispatch/shipments/{id}/return` с `courierId` и причиной `Refused`, `AttemptsExhausted` либо `Blocked`. Завершает возврат назначенный курьер через `POST /courier/tasks/{id}/return`.
 
-```powershell
-docker compose up -d postgres
-dotnet restore GetFast.sln
-dotnet tool restore
+```json
+{
+  "pickup": "Demo A", "recipient": "Test", "address": "Demo B",
+  "phone": "00000001234", "weight": 2, "zone": 1,
+  "dimensions": "1x2x3", "declaredValue": 500
+}
 ```
 
-Следующие команды PowerShell читают значения из локального `.env` и передают строку подключения процессу API:
+## Тесты и короткая демонстрация
 
-```powershell
-$getFastEnv = ConvertFrom-StringData -StringData ((Get-Content .env | Where-Object { $_ -notmatch '^\s*(#|$)' }) -join "`n")
-$env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=$($getFastEnv.POSTGRES_PORT);Database=$($getFastEnv.POSTGRES_DB);Username=$($getFastEnv.POSTGRES_USER);Password=$($getFastEnv.POSTGRES_PASSWORD)"
-$env:ASPNETCORE_ENVIRONMENT = 'Development'
-$env:Jwt__SigningKey = $getFastEnv.JWT_SIGNING_KEY
-$env:Seed__CourierEmail = $getFastEnv.SEED_COURIER_EMAIL
-$env:Seed__CourierPassword = $getFastEnv.SEED_COURIER_PASSWORD
-$env:Seed__DispatcherEmail = $getFastEnv.SEED_DISPATCHER_EMAIL
-$env:Seed__DispatcherPassword = $getFastEnv.SEED_DISPATCHER_PASSWORD
-dotnet run --project src/GetFast.Api --urls "http://localhost:$($getFastEnv.API_PORT)"
+```bash
+dotnet restore GetFast.sln --locked-mode
+dotnet build GetFast.sln -c Release --no-restore
+dotnet test GetFast.sln -c Release --no-build
 ```
 
-Если API из Compose уже запущен, остановите его командой `docker compose stop api`, чтобы освободить порт. Сам `dotnet run` не загружает `.env` автоматически. Без `ConnectionStrings__DefaultConnection` приложение останавливается с сообщением об отсутствующей конфигурации.
+Testcontainers поднимает собственный PostgreSQL 17. Запускать Compose для этих тестов не нужно. До демонстрации выполните полный прогон, чтобы пакеты и образы были в кеше. Для отдельного фрагмента выберите одну строку.
 
-Для последующих миграций в репозитории закреплён локальный инструмент `dotnet-ef`. Проверка после `dotnet tool restore`:
-
-```powershell
-dotnet ef --version
+```bash
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~RealGuid_DistinguishesFallback
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~Reassignment_WhileOldCourier
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~TenConcurrentWrongCodes
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~QuotaSurvivesReissue
 ```
 
-В Production начальные сотрудники не создаются, а миграции применяются отдельно до запуска API. В терминале с уже заданной `ConnectionStrings__DefaultConnection`:
+Каждая команда должна выполнить один тест без ошибки. Первый различает отсутствие маршрута, чужой объект и допустимое чтение. Второй удерживает старую запись до переназначения, затем проверяет отказ и журнал. Третий проверяет пять зафиксированных ошибок из десяти конкурентных запросов. Четвёртый проверяет, что перевыпуск и смена курьера не восстановили лимит.
 
-```powershell
-dotnet ef database update --project src/GetFast.Api
+## Личная сверка перед сдачей
+
+Для каждого участника достаточно общего журнала. После самостоятельной проверки сохраните в [AI_USAGE](AI_USAGE.md) конкретное наблюдение, дату, версию и ссылку на результат. Если вклад дополнен, обновите [CONTRIBUTIONS](CONTRIBUTIONS.md). Сдавайте полный SHA уже с этими записями.
+
+| Участник | Что воспроизвести и объяснить | Как проверить решение о выпуске |
+| --- | --- | --- |
+| M1 | `RealGuid` и `DispatchAndCourier`. Почему 401 не подтверждает наличие маршрута и чем отличается 403 от 404 | Сопоставить строки Identity в старом и новом SCA с составом образа. Проверить, какие права имел процесс при DAST |
+| M2 | `Reassignment_WhileOldCourier`. Найти точку паузы и объяснить, почему третий элемент журнала принадлежит переназначению, а не забору | Сверить ID образа в трёх отчётах. Указать, какое изменение среды отменит исключение F4 |
+| M3 | `TenConcurrentWrongCodes` и `QuotaSurvives`. Сопоставить счётчик, события и отказ по правильному коду | Проверить границы поиска в дампе и логах. Объяснить, почему пять уведомлений ZAP не подтверждают и не опровергают утечку кода |
+
+## Полная проверка
+
+Запускайте на отдельном Linux/amd64 с Docker, Bash, Python 3, OpenSSL, .NET SDK 10.0.405, полной историей Git и доступом к NuGet, реестрам образов и БД Trivy. Для точного повтора исходного диапазона поиска секретов запустите в новом каталоге из корня клона.
+
+```bash
+git worktree add --detach ../getfast-check "$(cat evidence/rc/commit.txt)"
+cd ../getfast-check
+bash scripts/verify.sh
+cat reports/status.txt
 ```
 
-Без `Jwt__SigningKey` или при длине менее 32 байт приложение не запускается. В Development также обязательны все четыре `Seed__*`. Команды EF Core используют строку подключения и не требуют JWT или начальных сотрудников.
+Сценарий требует пустого каталога `reports`. Восемь нулевых кодов подтверждают исполнение. Проверяйте отдельно содержимое [тестов](evidence/rc/tests.trx), [анализа исходников](evidence/rc/sast.sarif), [поиска секретов](evidence/rc/secrets.json), [NuGet](evidence/rc/sca.json), [Trivy](evidence/rc/image.json), [SBOM](evidence/rc/sbom.cdx.json) и [DAST](evidence/rc/dast.json). Список уязвимостей со временем меняется. Локальная пересборка может дать другой Image ID. В пределах одного запуска ID должен совпасть в отчётах образа и стенда.
 
-## Регистрация, вход и роли
-
-```powershell
-$registration = @{ email = 'sender@example.invalid'; password = '<случайный локальный пароль>' } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/auth/register -ContentType 'application/json' -Body $registration
-$login = Invoke-RestMethod -Method Post -Uri http://localhost:8080/auth/login -ContentType 'application/json' -Body $registration
-$headers = @{ Authorization = "Bearer $($login.accessToken)" }
-Invoke-WebRequest -Uri http://localhost:8080/dispatch/shipments -Headers $headers
-```
-
-Регистрация назначает только `Sender`; JSON с `role` или другим неизвестным полем возвращает `400`. Последний запрос отправителя возвращает `403`. Для проверки разрешённого действия войдите с `SEED_DISPATCHER_EMAIL` и `SEED_DISPATCHER_PASSWORD`: его токен даёт `200` и `[]`. Курьер с собственным токеном получает `200` на `/courier/tasks`, но `403` на `/dispatch/shipments`. Без токена эти методы дают `401`.
-
-В Swagger нажмите **Authorize** и вставьте `accessToken`; префикс Bearer добавляется интерфейсом. JWT содержит `sub` с GUID пользователя и `role` из базы. Сервер проверяет подпись HS256, issuer, audience и срок; дополнительного допуска после истечения нет. Роль, изменённая в базе, остаётся в уже выданном токене до его истечения. Проверка принадлежности конкретного отправления относится к D-01.
-
-Анонимно доступны только явно отмеченные `/auth/register`, `/auth/login`, `/health` и Swagger в Development. Группы методов M2/M3 добавляются через `RoleEndpointGroups` в `MapRoleEndpointGroups`; новые `/track/*` нужно явно помечать анонимными. Тест перечня методов проверяет пометки и реальные требования ролей. FallbackPolicy требует входа, если политику забыли.
-
-## Проверки
-
-Нужны .NET 10 SDK и запущенный Docker Desktop. Поднимать Compose и создавать `.env` для тестов не требуется: Testcontainers сам создаёт изолированные базы со случайными паролями и удаляет тестовые контейнеры после прогона.
-
-```powershell
-dotnet build GetFast.sln --configuration Release --warnaserror
-dotnet test GetFast.sln --configuration Release
-```
-
-Проверяются каркас, миграции Identity, регистрация с подстановкой роли и некорректными полями, вход и срок JWT, ключи конфигурации, начальные сотрудники, все пары роль–метод, неверные токены и перечень конечных точек. Swagger проверяется в Development и Production, включая OpenAPI Bearer. Если Docker недоступен, интеграционные тесты завершаются ошибкой, а не пропускаются.
-
-Полный критерий SR-03 требует будущих методов назначений и действий курьера из D-01; текущие пустые ответы проверяют границы ролей. Фактические проверки защитных механизмов будут добавляться вместе с реализацией связанных SR и D. Свидетельства должны относиться к конкретной версии продукта.
-
-## Подготовка EK1
-
-- [Презентация EK1](docs/GetFast-EK1.pptx): шесть слайдов с заметками выступающих.
-- [Выступление и вопросы](docs/ek1-defense.md): по 90 секунд для M1, M2 и M3, затем вопросы.
-- [Фактические проверки каркаса](docs/ek1-verification.md): точная область проверок и ограничения.
-
-Полная реализация D-01–D-03 к EK1 не требуется по [регламенту курса](https://github.com/hse-rbpo-bachelor-2026/course/blob/main/assessment/EK1.md). В версию для EK1 входят каркас и вход с ролями (часть D-02); D-01 и D-03 остаются планом.
+Чтобы повторить только DAST в отдельной копии на Linux, выполните `mkdir -p reports`, затем `docker build -q . > reports/image-id.txt` и `bash scripts/dast.sh`. Стенд использует только одноразовые контейнеры, приватную сеть и loopback. Успех требует `complete=true`, ожидаемых HTTP-кодов, работающего пассивного прокси и отсутствия выданных значений в проверенных данных. Уведомления ZAP разбираются отдельно.
