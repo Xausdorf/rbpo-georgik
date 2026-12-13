@@ -366,4 +366,49 @@ public sealed class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<Po
         await Post(dispatcher, $"/dispatch/shipments/{q.Id}/assign", new { courierId = first, expected = day });
         Assert.Equal(day, (await Get(guest, track)).GetProperty("expected").Deserialize<DateOnly>());
     }
+
+    [Fact]
+    public async Task CancellationRevokesAssignmentAndCode_EvenIfCourierHadReadTheTask()
+    {
+        var p = await Create();
+        await Assign(p.Id, first);
+        var task = $"/courier/tasks/{p.Id}";
+        Assert.Equal(OK, (await k1.GetAsync(task)).StatusCode);
+        await Post(owner, $"/shipments/{p.Id}/cancel", new { });
+        Assert.Equal(NotFound, (await k1.GetAsync(task)).StatusCode);
+        await Post(k1, task + "/pickup", new { }, NotFound);
+        await Post(owner, $"/shipments/{p.Id}/code", new { }, Conflict);
+        var log = await History(p.Id);
+        Assert.Equal(3, log.GetArrayLength());
+        Assert.Equal("Cancelled", log[2].GetProperty("newStatus").GetString());
+        Assert.Equal(JsonValueKind.Null, log[2].GetProperty("newCourier").ValueKind);
+    }
+
+    [Fact]
+    public async Task ReissueInEachOpenStage_LastCodeWorksOnRetry()
+    {
+        var p = await Create();
+        var path = $"/shipments/{p.Id}/code";
+        var task = $"/courier/tasks/{p.Id}";
+        async Task<string> Next(string old)
+        {
+            var next = (await Post(owner, path, new { }, OK)).GetProperty("code").GetString()!;
+            Assert.Matches("^[0-9]{6}$", next);
+            Assert.NotEqual(old, next);
+            return next;
+        }
+        var code = await Next(p.Code);
+        await Assign(p.Id, first);
+        code = await Next(code);
+        await Post(k1, task + "/pickup", new { });
+        code = await Next(code);
+        await Assign(p.Id, first);
+        code = await Next(code);
+        await Post(k1, task + "/failed", new { reason = "Absent" });
+        var latest = await Next(code);
+        await Assign(p.Id, second);
+        await Post(k2, task + "/deliver", new { code }, BadRequest);
+        await Post(k2, task + "/deliver", new { code = latest });
+        Assert.Equal(2, (await Get(guest, $"/track/{p.Tracking}")).GetProperty("attempts").GetInt32());
+    }
 }

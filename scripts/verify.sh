@@ -2,6 +2,10 @@
 # Run from the repository root in an isolated Linux worker.
 set -euo pipefail
 out="$PWD/reports"
+if [[ -d "$out" && -n $(ls -A "$out") ]]; then
+  echo "Use a fresh checkout or move the previous reports directory first." >&2
+  exit 1
+fi
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -17,9 +21,6 @@ run() {
 git rev-parse HEAD > "$out/commit.txt"
 git status --porcelain --untracked-files=normal > "$out/tree.txt"
 dotnet --info > "$out/sdk.txt"
-dotnet restore GetFast.sln --force-evaluate
-cp src/GetFast.Api/packages.lock.json "$out/api.lock.json"
-cp tests/GetFast.Api.Tests/packages.lock.json "$out/test.lock.json"
 dotnet restore GetFast.sln --locked-mode
 run sast dotnet build src/GetFast.Api -c Release --no-restore -t:Rebuild \
   -p:EnableNETAnalyzers=true -p:AnalysisModeSecurity=All "-p:ErrorLog=$out/sast.sarif"
@@ -39,8 +40,8 @@ fi
 audit() { dotnet list GetFast.sln package --vulnerable --include-transitive --no-restore --format json > "$out/sca.json"; }
 run sca audit
 dotnet list GetFast.sln package --include-transitive --no-restore --format json > "$out/dependencies.json"
-leaks=ghcr.io/gitleaks/gitleaks:v8.30.1
-trivy=aquasec/trivy:0.77.0
+leaks=ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+trivy=aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 run secrets docker run --rm -v "$PWD:/repo:ro" -v "$out:/reports" "$leaks" git /repo \
   --log-opts=HEAD --redact=100 --report-format=json --report-path=/reports/secrets.json --exit-code=0
 run build docker build --iidfile "$tmp/image" -t getfast:candidate .

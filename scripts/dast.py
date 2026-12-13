@@ -114,6 +114,14 @@ def run():
     assert set(public) == {"status", "expected", "attempts"} and public["status"] == "Delivered"
     report["public_fields"] = sorted(public)
     report["cumulative_alerts"] = alerts()
+    # Preserve rule IDs and paths, discard payloads, headers and evidence containing test credentials.
+    items = zap("alert/view/alerts/?baseurl=" + TARGET + "&start=0&count=1000")["alerts"]
+    report["alerts"] = []
+    for item in items:
+        route = item["url"].removeprefix(TARGET).split("?")[0]
+        route = re.sub(r"[0-9a-f-]{36}", "{id}", route)
+        route = re.sub(r"/track/[A-F0-9]{32}", "/track/{number}", route)
+        report["alerts"].append(dict(rule=item["pluginId"], name=item["alert"], risk=item["risk"], path=route))
     report["proxied"] = int(zap("core/view/numberOfMessages/?baseurl=" + TARGET)["numberOfMessages"])
     assert report["proxied"] >= len(rows)
     Path("/private/codes").write_text(json.dumps(codes))
