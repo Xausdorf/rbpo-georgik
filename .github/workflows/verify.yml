@@ -1,0 +1,30 @@
+name: GetFast verification
+on:
+  push:
+    branches: [main, "ek3/**", "feature/admin-accounts"]
+    paths-ignore: ["**/*.md", "evidence/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.405
+      - name: Restore, test, analyse, package and inspect
+        run: bash scripts/verify.sh
+      - name: Keep reports even on a partial run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: getfast-${{ github.sha }}
+          path: reports/
+          retention-days: 60
+          if-no-files-found: error

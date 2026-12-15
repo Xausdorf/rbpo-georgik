@@ -1,6 +1,7 @@
 using GetFast.Api.Auth;
 using GetFast.Api.Data;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace GetFast.Api.Identity;
 
@@ -10,14 +11,19 @@ public static class DevelopmentSeeder
     {
         var courier = ReadCredentials(configuration, RoleNames.Courier);
         var dispatcher = ReadCredentials(configuration, RoleNames.Dispatcher);
-        if (string.Equals(courier.Email, dispatcher.Email, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Начальные курьер и диспетчер должны иметь разные email.");
+        var admin = ReadCredentials(configuration, RoleNames.Admin);
+        var emails = new[] { courier.Email, dispatcher.Email, admin.Email };
+        if (emails.Distinct(StringComparer.OrdinalIgnoreCase).Count() != emails.Length)
+            throw new InvalidOperationException("Для каждой служебной роли нужен отдельный адрес электронной почты.");
 
         var database = services.GetRequiredService<GetFastDbContext>();
         await using var transaction = await database.Database.BeginTransactionAsync();
+        // Два экземпляра учебного стенда могут стартовать одновременно.
+        await database.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(840023, 1)");
         var users = services.GetRequiredService<UserManager<AppUser>>();
         await CreateEmployeeAsync(users, courier.Email, courier.Password, RoleNames.Courier);
         await CreateEmployeeAsync(users, dispatcher.Email, dispatcher.Password, RoleNames.Dispatcher);
+        await CreateEmployeeAsync(users, admin.Email, admin.Password, RoleNames.Admin);
         await transaction.CommitAsync();
     }
 
@@ -26,7 +32,7 @@ public static class DevelopmentSeeder
         var email = configuration[$"Seed:{role}Email"];
         var password = configuration[$"Seed:{role}Password"];
         if (!AuthEndpoints.ValidCredentials(email, password))
-            throw new InvalidOperationException($"Укажите корректные Seed__{role}Email и Seed__{role}Password для Development.");
+            throw new InvalidOperationException($"Проверьте Seed__{role}Email и Seed__{role}Password в настройках Development.");
         return (email!.Trim(), password!);
     }
 
@@ -37,14 +43,14 @@ public static class DevelopmentSeeder
         {
             var roles = await users.GetRolesAsync(user);
             if (roles.Count != 1 || roles[0] != role || !await users.CheckPasswordAsync(user, password))
-                throw new InvalidOperationException($"Конфликт начальной учётной записи {role}: роль или пароль не совпадает. Автоматическое изменение запрещено.");
+                throw new InvalidOperationException($"У существующей учётной записи {role} другая роль или пароль. Сервер не меняет их при запуске.");
             return;
         }
 
         user = new AppUser { Id = Guid.NewGuid(), Email = email, UserName = email };
         var created = await users.CreateAsync(user, password);
-        if (!created.Succeeded) throw new InvalidOperationException($"Не удалось создать начальную учётную запись {role}: проверьте требования к паролю.");
+        if (!created.Succeeded) throw new InvalidOperationException($"Не удалось создать учётную запись {role}. Проверьте требования к паролю.");
         var assigned = await users.AddToRoleAsync(user, role);
-        if (!assigned.Succeeded) throw new InvalidOperationException($"Не удалось назначить роль {role} начальной учётной записи.");
+        if (!assigned.Succeeded) throw new InvalidOperationException($"Сервер не смог назначить новой учётной записи роль {role}.");
     }
 }

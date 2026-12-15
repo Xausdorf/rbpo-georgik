@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "parameters": "--vulnerable --include-transitive",
+  "sources": [
+    "https://api.nuget.org/v3/index.json"
+  ],
+  "projects": [
+    {
+      "path": "/tmp/getfast-src/src/GetFast.Api/GetFast.Api.csproj"
+    },
+    {
+      "path": "/tmp/getfast-src/tests/GetFast.Api.Tests/GetFast.Api.Tests.csproj"
+    }
+  ]
+}

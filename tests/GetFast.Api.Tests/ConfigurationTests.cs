@@ -34,4 +34,22 @@ public sealed class ConfigurationTests
         using var client = factory.CreateClient();
         Assert.NotNull(client);
     }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("short")]
+    [InlineData("same")]
+    public async Task DeliveryKeyMustBeSeparateAndStrong(string mode)
+    {
+        var jwt = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+        await using var factory = new GetFastApiFactory("Host=invalid", "Production",
+            new Dictionary<string, string?>
+            {
+                ["Jwt:SigningKey"] = jwt,
+                ["Delivery:Key"] = mode switch { "same" => jwt, "short" => "x", _ => null }
+            });
+        var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+        Assert.Contains("Delivery__Key", error.Message);
+        Assert.DoesNotContain(jwt, error.Message);
+    }
 }

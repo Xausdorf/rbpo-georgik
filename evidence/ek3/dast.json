@@ -1,0 +1,725 @@
+{
+  "target": "http://127.0.0.1:8080",
+  "mode": "passive",
+  "requests": [
+    {
+      "actor": "anonymous",
+      "method": "GET",
+      "path": "/health",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "GET",
+      "path": "/dispatch/shipments",
+      "http": 401,
+      "expected": 401,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "GET",
+      "path": "/courier/tasks",
+      "http": 401,
+      "expected": 401,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "GET",
+      "path": "/shipments/my",
+      "http": 401,
+      "expected": 401,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "POST",
+      "path": "/auth/register",
+      "http": 201,
+      "expected": 201,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "POST",
+      "path": "/auth/login",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "POST",
+      "path": "/auth/register",
+      "http": 201,
+      "expected": 201,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "POST",
+      "path": "/auth/login",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "POST",
+      "path": "/auth/login",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "POST",
+      "path": "/auth/login",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "owner",
+      "method": "GET",
+      "path": "/shipments/my",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "GET",
+      "path": "/dispatch/shipments",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "GET",
+      "path": "/dispatch/couriers",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "GET",
+      "path": "/courier/tasks",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "owner",
+      "method": "POST",
+      "path": "/shipments",
+      "http": 201,
+      "expected": 201,
+      "nosniff": true,
+      "no_store": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "GET",
+      "path": "/shipments/{id}",
+      "http": 401,
+      "expected": 401,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "owner",
+      "method": "GET",
+      "path": "/shipments/{id}",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "other",
+      "method": "GET",
+      "path": "/shipments/{id}",
+      "http": 404,
+      "expected": 404,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "other",
+      "method": "POST",
+      "path": "/shipments/{id}/code",
+      "http": 404,
+      "expected": 404,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "owner",
+      "method": "POST",
+      "path": "/shipments/{id}/code",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true
+    },
+    {
+      "actor": "owner",
+      "method": "GET",
+      "path": "/shipments/{id}",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "owner",
+      "method": "GET",
+      "path": "/shipments/{id}/events",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "GET",
+      "path": "/courier/tasks/{id}",
+      "http": 404,
+      "expected": 404,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "owner",
+      "method": "POST",
+      "path": "/dispatch/shipments/{id}/assign",
+      "http": 403,
+      "expected": 403,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "POST",
+      "path": "/dispatch/shipments/{id}/assign",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "GET",
+      "path": "/courier/tasks/{id}",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/pickup",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "GET",
+      "path": "/courier/tasks/{id}",
+      "http": 404,
+      "expected": 404,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "POST",
+      "path": "/dispatch/shipments/{id}/assign",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "GET",
+      "path": "/courier/tasks/{id}",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "GET",
+      "path": "/dispatch/shipments",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/deliver",
+      "http": 400,
+      "expected": 400,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/deliver",
+      "http": 400,
+      "expected": 400,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/deliver",
+      "http": 400,
+      "expected": 400,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/deliver",
+      "http": 400,
+      "expected": 400,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "GET",
+      "path": "/track/{number}",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "GET",
+      "path": "/dispatch/shipments/{id}/events",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/deliver",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "GET",
+      "path": "/courier/tasks/{id}",
+      "http": 404,
+      "expected": 404,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "GET",
+      "path": "/dispatch/shipments/{id}/events",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "GET",
+      "path": "/track/{number}",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "owner",
+      "method": "POST",
+      "path": "/shipments",
+      "http": 201,
+      "expected": 201,
+      "nosniff": true,
+      "no_store": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "POST",
+      "path": "/dispatch/shipments/{id}/assign",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/pickup",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "POST",
+      "path": "/dispatch/shipments/{id}/assign",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/failed",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "POST",
+      "path": "/track/{number}/reschedule",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "GET",
+      "path": "/track/{number}",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "POST",
+      "path": "/dispatch/shipments/{id}/assign",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/deliver",
+      "http": 400,
+      "expected": 400,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/deliver",
+      "http": 400,
+      "expected": 400,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/deliver",
+      "http": 400,
+      "expected": 400,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/deliver",
+      "http": 400,
+      "expected": 400,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/deliver",
+      "http": 400,
+      "expected": 400,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/deliver",
+      "http": 409,
+      "expected": 409,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "owner",
+      "method": "POST",
+      "path": "/shipments/{id}/code",
+      "http": 409,
+      "expected": 409,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "GET",
+      "path": "/dispatch/shipments/{id}/events",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "GET",
+      "path": "/courier/tasks",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "GET",
+      "path": "/dispatch/shipments",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "GET",
+      "path": "/track/{number}",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/failed",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "POST",
+      "path": "/dispatch/shipments/{id}/return",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "GET",
+      "path": "/courier/tasks/{id}",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "POST",
+      "path": "/courier/tasks/{id}/return",
+      "http": 204,
+      "expected": 204,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "courier",
+      "method": "GET",
+      "path": "/courier/tasks/{id}",
+      "http": 404,
+      "expected": 404,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "dispatcher",
+      "method": "GET",
+      "path": "/dispatch/shipments/{id}/events",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    },
+    {
+      "actor": "anonymous",
+      "method": "GET",
+      "path": "/track/{number}",
+      "http": 200,
+      "expected": 200,
+      "nosniff": true,
+      "no_store": true,
+      "code_absent": true
+    }
+  ],
+  "complete": true,
+  "zap": "2.17.1",
+  "anonymous_alerts": {
+    "High": 0,
+    "Low": 0,
+    "Medium": 0,
+    "Informational": 0
+  },
+  "public_fields": [
+    "attempts",
+    "expected",
+    "status"
+  ],
+  "cumulative_alerts": {
+    "High": 0,
+    "Low": 0,
+    "Medium": 0,
+    "Informational": 5
+  },
+  "alerts": [
+    {
+      "rule": "10111",
+      "name": "Authentication Request Identified",
+      "risk": "Informational",
+      "path": "/auth/login"
+    },
+    {
+      "rule": "10112",
+      "name": "Session Management Response Identified",
+      "risk": "Informational",
+      "path": "/auth/login"
+    },
+    {
+      "rule": "10111",
+      "name": "Authentication Request Identified",
+      "risk": "Informational",
+      "path": "/auth/login"
+    },
+    {
+      "rule": "10111",
+      "name": "Authentication Request Identified",
+      "risk": "Informational",
+      "path": "/auth/login"
+    },
+    {
+      "rule": "10111",
+      "name": "Authentication Request Identified",
+      "risk": "Informational",
+      "path": "/auth/login"
+    }
+  ],
+  "proxied": 82
+}

@@ -13,7 +13,7 @@ public static class SwaggerSetup
             options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
             {
                 Type = SecuritySchemeType.Http, Scheme = "bearer", BearerFormat = "JWT",
-                Description = "Вставьте accessToken из POST /auth/login."
+                Description = "Вставьте значение accessToken из ответа POST /auth/login без префикса Bearer."
             });
             options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
             {

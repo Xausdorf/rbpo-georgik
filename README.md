@@ -1,151 +1,161 @@
-# GetFast
+# GetFast · Доставка и управление доступом
 
-Учебный веб-API городской курьерской службы. Назначение, роли и сценарии — в [паспорте проекта](PROJECT.md), ссылки на требования, угрозы и решения — там же.
+GetFast помогает городской курьерской службе вести посылку с момента оформления до вручения или возврата. Отправитель получает трек-номер и код, диспетчер назначает курьера. Получатель следит за доставкой без регистрации и сообщает код курьеру при встрече.
 
-## Текущее состояние
+В этой ветке появился **администратор**. Он приглашает курьеров и диспетчеров, завершает сеансы, блокирует и восстанавливает аккаунты, рассматривает обращения и проверяет журнал. Задания по-прежнему распределяет диспетчер. [Инструкция для администратора](docs/administration.md) показывает, как провести разбор жалобы и передать незавершённые доставки.
 
-Реализована минимальная техническая основа для EK1:
+Изменения сделаны после ЕК3. У [исходного снимка ЕК3](https://github.com/Xausdorf/rbpo-georgik/tree/a29d4ae6f8aff422bfd946013f646c4c7f0452bf) своё [решение о выпуске](docs/release-decision.md). Оно относится только к проверенному тогда образу.
 
-- ASP.NET Core Web API на .NET 10;
-- общий `GetFastDbContext` и подключение к PostgreSQL через EF Core;
-- `GET /health`: `200` и `{"status":"healthy"}` при доступной базе, `503` и `{"status":"unhealthy"}` при отказе подключения;
-- Swagger UI и OpenAPI в окружении `Development`;
-- контейнерный запуск и интеграционные тесты с настоящим PostgreSQL через Testcontainers.
+| Что искать | Где смотреть |
+| --- | --- |
+| Что изменилось | [Проверка новой версии](docs/admin-verification.md), [запуск Actions](https://github.com/Xausdorf/rbpo-georgik/actions/runs/49542035333), [маршруты](src/GetFast.Api/Endpoints/AdminEndpoints.cs), [реализация](src/GetFast.Api/Administration), [тесты](tests/GetFast.Api.Tests/AdminTests.cs) |
+| Проверки ЕК3 | [Индекс ЕК3](docs/evidence-index.md) связывает восемь проверок с кодом и отчётами. В [реестре](docs/findings-register.md) разобраны семь находок и ограничения проверок |
+| Устройство сервиса | [Паспорт](PROJECT.md), [требования SR](docs/security-requirements.md), [потоки данных и угрозы T](docs/threat-model.md), [решения D](docs/design-decisions.md) |
+| Реализация | [Методы API](src/GetFast.Api/Endpoints/RoleEndpoints.cs), [правила доставки](src/GetFast.Api/Delivery/DeliveryService.cs), [хранилище](src/GetFast.Api/Data), [тесты](tests/GetFast.Api.Tests) |
+| Автоматизация | [GitHub Actions](.github/workflows/verify.yml), [сценарий проверки](scripts/verify.sh), [отчёты новой версии](evidence/admin), [отчёты ЕК3](evidence/ek3), [предыдущий запуск CI](evidence/rc), [состояние до обновления](evidence/before) |
+| Команда | [Вклад M1, M2 и M3](CONTRIBUTIONS.md), [использование ИИ](AI_USAGE.md) |
 
-Реализована часть D-02: Identity и роли `Sender`, `Courier`, `Dispatcher`, регистрация отправителя, вход с JWT на 30 минут, политики ролей и запрет анонимного доступа по умолчанию. `GET /courier/tasks` и `GET /dispatch/shipments` пока возвращают пустые массивы для проверки полномочий. Группа `/shipments` подготовлена для методов M2.
+## Как получить проверенную версию
 
-Модель отправлений и D-01/D-03 ещё планируются. Проверки ролей не подтверждают проверку владельца отправления, назначенного курьера или полный критерий SR-03.
-
-## Запуск через Docker Compose
-
-Нужен Docker Desktop с Linux-контейнерами и Docker Compose. Отдельный SDK для этого способа запуска не нужен: сборка выполняется в Docker.
-
-В корне репозитория создайте локальный `.env`, если его ещё нет:
-
-```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-Замените все `CHANGE_ME` в `.env` собственными случайными значениями. `JWT_SIGNING_KEY` должен содержать не менее 32 байт UTF-8; удобно использовать 64 шестнадцатеричных символа, полученных из 32 случайных байт. Для пароля PostgreSQL используйте буквы и цифры. Пароли сотрудников должны удовлетворять стандартным правилам Identity: от 6 символов, заглавная и строчная буквы, цифра и специальный символ. Не добавляйте `.env` в Git. Адреса `@example.invalid` — синтетические локальные учётные записи.
-
-```powershell
-docker compose up --build
-```
-
-Compose ждёт готовности PostgreSQL, затем запускает API. В Development API применяет миграции Identity и создаёт курьера и диспетчера из `.env`. Повторный запуск сохраняет учётные записи; конфликт email с другой ролью или несовпадение пароля останавливает запуск, не повышает права и не сбрасывает пароль.
-
-По умолчанию API доступен на `http://localhost:8080`, PostgreSQL — на `localhost:5432`; оба порта опубликованы только на локальном интерфейсе. Если порт занят, измените `API_PORT` или `POSTGRES_PORT` в `.env`.
-
-В другом терминале:
-
-```powershell
-Invoke-RestMethod http://localhost:8080/health
-```
-
-Ожидается `status: healthy` и HTTP `200`. В `Development` Swagger UI открывается по адресу [http://localhost:8080/swagger](http://localhost:8080/swagger). В `Production` Swagger отсутствует.
-
-Остановка:
-
-```powershell
-docker compose down
-```
-
-Данные PostgreSQL сохраняются в Docker volume.
-
-## macOS и Linux: контейнерный запуск
-
-Откройте Docker Desktop. В корне репозитория:
+Из корня этой ветки выполните команды ниже. Сравнение охватывает исходники, сценарии и настройки сборки. Документация и отчёты сохранены после проверки кода.
 
 ```bash
-[ -f .env ] || cp .env.example .env
+candidate=$(cat evidence/admin/commit.txt)
+git show -s --format='%H' "$candidate"
+git diff --exit-code "$candidate" HEAD -- src tests scripts .github .config .dockerignore .env.example compose.yaml Dockerfile global.json GetFast.sln
 ```
 
-Замените все `CHANGE_ME` в локальном `.env` по требованиям раздела «Запуск через Docker Compose»: ключ `JWT_SIGNING_KEY` — не менее 32 байт UTF-8, пароль PostgreSQL — из букв и цифр, пароли сотрудников — от 6 символов с заглавной и строчной буквами, цифрой и специальным символом.
+Ожидаем SHA из отчёта и пустой diff с кодом выхода 0. Для проверки всех сохранённых файлов на Linux выполните `(cd evidence && sha256sum -c SHA256SUMS)`, на macOS используйте `(cd evidence && shasum -a 256 -c SHA256SUMS)`. Каждая строка должна закончиться на `OK`.
 
-По умолчанию используются `API_PORT=8080` и `POSTGRES_PORT=5432`. Если порты заняты, измените их в `.env` и используйте выбранный `API_PORT` в запросе проверки и адресе Swagger. Для стандартного порта:
+### Как сверить образ без Docker
+
+В этом запуске Docker указывает SHA-256 манифеста OCI, а Trivy указывает SHA-256 конфигурации внутри него. Из корня репозитория можно проверить обе связи. При успехе появится строка «Образ подтверждён» и два полных хеша.
 
 ```bash
+python3 - <<'PY'
+from pathlib import Path
+import hashlib, json
+root = Path("evidence/admin")
+def report(name):
+    return json.loads((root / name).read_bytes())
+manifest = (root / "manifest.oci.json").read_bytes()
+ref = (root / "image-id.txt").read_text().strip()
+assert ref == "sha256:" + hashlib.sha256(manifest).hexdigest()
+if (root / "image-context.json").is_file():
+    assert ref == report("image-context.json")["image"]
+config = json.loads(manifest)["config"]["digest"]
+assert config == report("image.json")["Metadata"]["ImageID"]
+if (root / "sbom.cdx.json").is_file():
+    properties = report("sbom.cdx.json")["metadata"]["component"]["properties"]
+    assert [config] == [p["value"] for p in properties if p["name"] == "aquasecurity:trivy:ImageID"]
+print("Образ подтверждён", ref, config)
+PY
+```
+
+## Локальный запуск
+
+Для разработки нужны Docker с Linux-контейнерами, Compose v2, Bash, OpenSSL и curl с поддержкой `--retry-all-errors`. При первом запуске Docker скачает образы, а сборка восстановит пакеты. Чтобы Compose не подключил старый том с другими паролями, для новой учебной базы задайте отдельное имя проекта. Выполняйте команды в одной оболочке. При повторном запуске используйте то же имя. Все данные в примерах вымышленные.
+
+```bash
+export COMPOSE_PROJECT_NAME="getfast-demo-$(openssl rand -hex 4)"
+echo "$COMPOSE_PROJECT_NAME"
+bash scripts/setup-env.sh
+docker compose config -q
 docker compose up --build -d
-curl --fail --show-error http://localhost:8080/health
+docker compose ps
+curl --retry 15 --retry-delay 2 --retry-all-errors -fsS http://127.0.0.1:8080/health
 ```
 
-Ожидается `{"status":"healthy"}`, Swagger — `http://localhost:8080/swagger` при стандартном порте. Для остановки: `docker compose down`. Для тестов нужен .NET 10 SDK, команды из раздела «Проверки» одинаковы для PowerShell, bash и zsh.
+В списке контейнеров должны появиться `api` и `postgres`. Пока идут миграции, первый запрос иногда обрывается. curl повторит его через две секунды. Готовый сервис вернёт `{"status":"healthy"}`. Если работающий API потеряет связь с базой, `/health` ответит `503`.
 
-## Запуск API через .NET SDK
+В Development откройте [Swagger UI](http://127.0.0.1:8080/swagger). Compose привязывает порты 8080 и 5432 к `127.0.0.1`. Если они заняты, смените `API_PORT` и `POSTGRES_PORT` в `.env` и подставьте новый порт API в адрес. Правила допуска для изолированного стенда DAST на эту конфигурацию не распространяются.
 
-Нужен .NET 10 SDK. Файл `global.json` допускает стабильные версии SDK 10.0 с актуальным feature band.
+При обновлении используйте прежнее имя проекта Compose. Скрипт сохраняет прежние значения в `.env` и добавляет `SEED_ADMIN_EMAIL` и `SEED_ADMIN_PASSWORD`, если обе переменные отсутствуют. Пользователям со старыми JWT нужно заново войти. Если файл остался с ЕК1, создайте отдельный `DELIVERY_KEY` командой `openssl rand -hex 48`. Для JWT и HMAC нужны разные ключи длиной от 32 байт каждый. Начальные пароли сотрудников должны совпадать с паролями в томе БД. Не публикуйте `.env`, заголовки авторизации и тела с кодами. Команда `docker compose down` остановит сервис и сохранит том.
 
-Сначала подготовьте `.env` как выше и запустите только базу:
+## Как войти администратором
 
-```powershell
-docker compose up -d postgres
-dotnet restore GetFast.sln
-dotnet tool restore
+В `POST /auth/login` передайте `email` и `password` из `SEED_ADMIN_EMAIL` и `SEED_ADMIN_PASSWORD`. Нажмите Authorize, вставьте `accessToken`, выполните `GET /admin/users`. Для нового курьера отправьте `{"email":"new@example.invalid"}` в `POST /admin/couriers`. Сотрудник установит пароль при [активации приглашения](docs/administration.md#приглашение-сотрудника). В учебной версии почту заменяет файл внутри контейнера. В Production этот канал отключён.
+
+## Как провести посылку через Swagger
+
+1. Через `POST /auth/register` зарегистрируйте отправителя с учебной почтой и новым паролем. Войдите через `POST /auth/login`. В поле Authorize вставьте только значение `accessToken`. Для смены роли нажмите Logout, войдите с реквизитами сотрудника из `.env` и укажите новый токен.
+2. От имени отправителя выполните `POST /shipments` с примером ниже. В ответе `201` будут GUID, цена 140 ₽, трек и код. Запомните код на время демонстрации. В `GET /shipments/{id}` его уже нет.
+
+   ```json
+   {
+     "pickup": "Demo A", "recipient": "Test", "address": "Demo B",
+     "phone": "00000001234", "weight": 2, "zone": 1,
+     "dimensions": "1x2x3", "declaredValue": 500
+   }
+   ```
+
+3. Войдите как диспетчер. Возьмите GUID курьера из `GET /dispatch/couriers` и передайте `{"courierId":"<GUID>"}` в `POST /dispatch/shipments/{id}/assign`. После ответа `204` курьер сможет открыть `GET /courier/tasks/{id}` и выполнить `POST /courier/tasks/{id}/pickup`. После забора это задание вернёт `404`.
+4. Диспетчер повторяет назначение для доставки. В статусе `InTransit` курьер вызывает `POST /courier/tasks/{id}/deliver` с `{"code":"<шесть цифр>"}`. Передавайте код строкой, чтобы сохранить нули слева. При успехе сервер вернёт `204`, при повторе `404`. По `GET /track/{trackNumber}` без входа видны только статус `Delivered`, дата и число попыток.
+
+**Если получателя нет дома.** На другой посылке в `InTransit` курьер вызывает `POST /courier/tasks/{id}/failed` с `{"reason":"Absent"}`. В `POST /track/{trackNumber}/reschedule` получатель передаёт `lastFour` со значением `"1234"` и новую будущую дату `expected` в формате YYYY-MM-DD. Диспетчер назначает повторную доставку.
+
+После неудачи вместо нового назначения диспетчер может начать возврат через `POST /dispatch/shipments/{id}/return`. Нужны `courierId` и причина `reason`. Допустимы `Refused`, `AttemptsExhausted` и, после пяти ошибок ввода кода, `Blocked`. Назначенный курьер завершает возврат через `POST /courier/tasks/{id}/return`.
+
+## Тесты и короткая демонстрация
+
+Установите .NET SDK 10.0.405 и проверьте доступ к Docker. Для интеграционных тестов Testcontainers сам поднимет PostgreSQL 17. До защиты выполните полный прогон, чтобы пакеты и образы остались в кеше.
+
+```bash
+dotnet restore GetFast.sln --locked-mode
+dotnet build GetFast.sln -c Release --no-restore
+dotnet test GetFast.sln -c Release --no-build
 ```
 
-Следующие команды PowerShell читают значения из локального `.env` и передают строку подключения процессу API:
+Ожидаем 89 успешных тестов без пропусков. Для демонстрации выберите нужную команду. Каждая запускает ровно один тест.
 
-```powershell
-$getFastEnv = ConvertFrom-StringData -StringData ((Get-Content .env | Where-Object { $_ -notmatch '^\s*(#|$)' }) -join "`n")
-$env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=$($getFastEnv.POSTGRES_PORT);Database=$($getFastEnv.POSTGRES_DB);Username=$($getFastEnv.POSTGRES_USER);Password=$($getFastEnv.POSTGRES_PASSWORD)"
-$env:ASPNETCORE_ENVIRONMENT = 'Development'
-$env:Jwt__SigningKey = $getFastEnv.JWT_SIGNING_KEY
-$env:Seed__CourierEmail = $getFastEnv.SEED_COURIER_EMAIL
-$env:Seed__CourierPassword = $getFastEnv.SEED_COURIER_PASSWORD
-$env:Seed__DispatcherEmail = $getFastEnv.SEED_DISPATCHER_EMAIL
-$env:Seed__DispatcherPassword = $getFastEnv.SEED_DISPATCHER_PASSWORD
-dotnet run --project src/GetFast.Api --urls "http://localhost:$($getFastEnv.API_PORT)"
+```bash
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~BanBeforeWrite
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~Case_AssignedReviewerOnly
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~RealGuid_DistinguishesFallback
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~Reassignment_WhileOldCourier
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~TenConcurrentWrongCodes
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~QuotaSurvivesReissue
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~PublicView_OnlyThreeFields
+dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~DispatchAndCourier
 ```
 
-Если API из Compose уже запущен, остановите его командой `docker compose stop api`, чтобы освободить порт. Сам `dotnet run` не загружает `.env` автоматически. Без `ConnectionStrings__DefaultConnection` приложение останавливается с сообщением об отсутствующей конфигурации.
+| Фрагмент имени | Что показать в [тесте](tests/GetFast.Api.Tests/DeliveryTests.cs) |
+| --- | --- |
+| [`BanBeforeWrite`](tests/GetFast.Api.Tests/AdminTests.cs) | Запрос уже прошёл проверку токена, но до записи сотрудника заблокировали. Запрос отклонён, задание сохранено |
+| [`Case_AssignedReviewerOnly`](tests/GetFast.Api.Tests/AdminTests.cs) | Жалоба после вручения, передача дела второму администратору и одно итоговое решение |
+| `RealGuid` | Почему `401` можно получить даже по отсутствующему пути. Владелец читает настоящую посылку, курьер и другой отправитель получают разные отказы |
+| `Reassignment` | Между чтением и записью сменился курьер. Первый получил `409`, событие забора появилось только после действия второго |
+| `TenConcurrent` | Из десяти одновременных запросов пять зачтены как ошибки, остальные пять получили `409`. В журнале одна блокировка |
+| `QuotaSurvives` | После перевыпуска и смены курьера пятая ошибка закрывает вручение даже по правильному коду |
+| `PublicView` | Восемь треков проверены на повторы, соседние значения и постоянный шаг. Публичный ответ содержит три поля, переносы ограничены |
+| `DispatchAndCourier` | Для чужого, отсутствующего и закрытого задания курьер получает пустой `404`. Своё активное задание он видит |
 
-Для последующих миграций в репозитории закреплён локальный инструмент `dotnet-ef`. Проверка после `dotnet tool restore`:
+## Личная сверка для исходного снимка ЕК3
 
-```powershell
-dotnet ef --version
+Для M1 полезно сопоставить `RealGuid` и `DispatchAndCourier` с F1, затем сверить пакеты Identity до обновления и после него. Для M2 важны порядок записей в `Reassignment`, проверка образа и условия отзыва исключения F4. Для M3 стоит сопоставить лимит и журнал в `TenConcurrent` и `QuotaSurvives` с семью снимками из F7. Пять сообщений ZAP о входе сами по себе ничего не говорят о хранении кода.
+
+Фактические результаты самостоятельной проверки участники фиксируют в [AI_USAGE](AI_USAGE.md) с датой, версией, выводом и ссылкой. Сведения о личной работе над свойством и автоматизированной проверкой собраны в [CONTRIBUTIONS](CONTRIBUTIONS.md). За 48 часов до защиты команда передаёт доступный URL и полный SHA итогового снимка с материалами либо тег `ek3`.
+
+## Полная проверка
+
+Запуск из VM на Ubuntu 24.04 ARM64 использовал Docker 29.1.3, Bash, Git с полной историей, Python 3, OpenSSL и .NET SDK 10.0.405. Понадобится доступ к NuGet, реестрам образов и базе Trivy. Чтобы поиск секретов охватил ту же историю, создайте отдельную копию из корня репозитория и переключитесь на проверенный SHA.
+
+```bash
+candidate=$(cat evidence/admin/commit.txt)
+git clone --no-local . ../getfast-check
+cd ../getfast-check
+git switch --detach "$candidate"
+bash scripts/verify.sh
+cat reports/status.txt
 ```
 
-В Production начальные сотрудники не создаются, а миграции применяются отдельно до запуска API. В терминале с уже заданной `ConnectionStrings__DefaultConnection`:
+Каталог `reports` до запуска должен быть пустым или отсутствовать. Восемь нулей означают, что все этапы отработали. Сами результаты сверяйте по [отчёту](docs/admin-verification.md). При пересборке могут измениться ID образа и база уязвимостей. Если Docker и Trivy показывают разные ID, извлеките манифест из экспорта этого запуска и выполните проверку выше, заменив `evidence/admin` на `reports`.
 
-```powershell
-dotnet ef database update --project src/GetFast.Api
+```bash
+ref=$(cat reports/image-id.txt)
+docker save getfast:candidate | tar -xOf - "blobs/sha256/${ref#sha256:}" > reports/manifest.oci.json
 ```
 
-Без `Jwt__SigningKey` или при длине менее 32 байт приложение не запускается. В Development также обязательны все четыре `Seed__*`. Команды EF Core используют строку подключения и не требуют JWT или начальных сотрудников.
+Если Docker сразу показывает ID конфигурации, сравните его напрямую с `Metadata.ImageID`, свойством `aquasecurity:trivy:ImageID` и полем `image` в `image-context.json`. Для нового образа с другим типом манифеста связь нужно установить заново.
 
-## Регистрация, вход и роли
-
-```powershell
-$registration = @{ email = 'sender@example.invalid'; password = '<случайный локальный пароль>' } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/auth/register -ContentType 'application/json' -Body $registration
-$login = Invoke-RestMethod -Method Post -Uri http://localhost:8080/auth/login -ContentType 'application/json' -Body $registration
-$headers = @{ Authorization = "Bearer $($login.accessToken)" }
-Invoke-WebRequest -Uri http://localhost:8080/dispatch/shipments -Headers $headers
-```
-
-Регистрация назначает только `Sender`; JSON с `role` или другим неизвестным полем возвращает `400`. Последний запрос отправителя возвращает `403`. Для проверки разрешённого действия войдите с `SEED_DISPATCHER_EMAIL` и `SEED_DISPATCHER_PASSWORD`: его токен даёт `200` и `[]`. Курьер с собственным токеном получает `200` на `/courier/tasks`, но `403` на `/dispatch/shipments`. Без токена эти методы дают `401`.
-
-В Swagger нажмите **Authorize** и вставьте `accessToken`; префикс Bearer добавляется интерфейсом. JWT содержит `sub` с GUID пользователя и `role` из базы. Сервер проверяет подпись HS256, issuer, audience и срок; дополнительного допуска после истечения нет. Роль, изменённая в базе, остаётся в уже выданном токене до его истечения. Проверка принадлежности конкретного отправления относится к D-01.
-
-Анонимно доступны только явно отмеченные `/auth/register`, `/auth/login`, `/health` и Swagger в Development. Группы методов M2/M3 добавляются через `RoleEndpointGroups` в `MapRoleEndpointGroups`; новые `/track/*` нужно явно помечать анонимными. Тест перечня методов проверяет пометки и реальные требования ролей. FallbackPolicy требует входа, если политику забыли.
-
-## Проверки
-
-Нужны .NET 10 SDK и запущенный Docker Desktop. Поднимать Compose и создавать `.env` для тестов не требуется: Testcontainers сам создаёт изолированные базы со случайными паролями и удаляет тестовые контейнеры после прогона.
-
-```powershell
-dotnet build GetFast.sln --configuration Release --warnaserror
-dotnet test GetFast.sln --configuration Release
-```
-
-Проверяются каркас, миграции Identity, регистрация с подстановкой роли и некорректными полями, вход и срок JWT, ключи конфигурации, начальные сотрудники, все пары роль–метод, неверные токены и перечень конечных точек. Swagger проверяется в Development и Production, включая OpenAPI Bearer. Если Docker недоступен, интеграционные тесты завершаются ошибкой, а не пропускаются.
-
-Полный критерий SR-03 требует будущих методов назначений и действий курьера из D-01; текущие пустые ответы проверяют границы ролей. Фактические проверки защитных механизмов будут добавляться вместе с реализацией связанных SR и D. Свидетельства должны относиться к конкретной версии продукта.
-
-## Подготовка EK1
-
-- [Презентация EK1](docs/GetFast-EK1.pptx): шесть слайдов с заметками выступающих.
-- [Выступление и вопросы](docs/ek1-defense.md): по 90 секунд для M1, M2 и M3, затем вопросы.
-- [Фактические проверки каркаса](docs/ek1-verification.md): точная область проверок и ограничения.
-
-Полная реализация D-01–D-03 к EK1 не требуется по [регламенту курса](https://github.com/hse-rbpo-bachelor-2026/course/blob/main/assessment/EK1.md). В версию для EK1 входят каркас и вход с ролями (часть D-02); D-01 и D-03 остаются планом.
+Для отдельного запуска DAST в чистой копии на Linux выполните `mkdir -p reports`, затем `docker build -q . > reports/image-id.txt` и `bash scripts/dast.sh`. В `dast.json` и `code-check.json` ожидаем `complete: true`. Сверьте статусы HTTP, счётчик прокси и семь проверок БД и логов. Для приглашения дополнительно проверьте поле `invite` в `dast.json`.

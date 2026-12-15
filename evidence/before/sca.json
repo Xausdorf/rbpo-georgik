@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "parameters": "--vulnerable --include-transitive",
+  "sources": [
+    "https://api.nuget.org/v3/index.json"
+  ],
+  "projects": [
+    {
+      "path": "/home/runner/work/rbpo-georgik/rbpo-georgik/src/GetFast.Api/GetFast.Api.csproj",
+      "frameworks": [
+        {
+          "framework": "net10.0",
+          "topLevelPackages": [
+            {
+              "id": "Microsoft.AspNetCore.Identity.EntityFrameworkCore",
+              "requestedVersion": "10.0.12",
+              "resolvedVersion": "10.0.12",
+              "vulnerabilities": [
+                {
+                  "severity": "Moderate",
+                  "advisoryurl": "https://github.com/advisories/GHSA-47j5-f64q-w7xc"
+                }
+              ]
+            }
+          ],
+          "transitivePackages": [
+            {
+              "id": "Microsoft.Bcl.Cryptography",
+              "resolvedVersion": "10.0.2",
+              "vulnerabilities": [
+                {
+                  "severity": "High",
+                  "advisoryurl": "https://github.com/advisories/GHSA-jhxf-6qff-p2jg"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/home/runner/work/rbpo-georgik/rbpo-georgik/tests/GetFast.Api.Tests/GetFast.Api.Tests.csproj",
+      "frameworks": [
+        {
+          "framework": "net10.0",
+          "transitivePackages": [
+            {
+              "id": "Microsoft.AspNetCore.Identity.EntityFrameworkCore",
+              "resolvedVersion": "10.0.12",
+              "vulnerabilities": [
+                {
+                  "severity": "Moderate",
+                  "advisoryurl": "https://github.com/advisories/GHSA-47j5-f64q-w7xc"
+                }
+              ]
+            },
+            {
+              "id": "Microsoft.Bcl.Cryptography",
+              "resolvedVersion": "10.0.2",
+              "vulnerabilities": [
+                {
+                  "severity": "High",
+                  "advisoryurl": "https://github.com/advisories/GHSA-jhxf-6qff-p2jg"
+                }
+              ]
+            },
+            {
+              "id": "Microsoft.Extensions.Identity.Core",
+              "resolvedVersion": "10.0.12",
+              "vulnerabilities": [
+                {
+                  "severity": "Moderate",
+                  "advisoryurl": "https://github.com/advisories/GHSA-47j5-f64q-w7xc"
+                },
+                {
+                  "severity": "High",
+                  "advisoryurl": "https://github.com/advisories/GHSA-fq9x-gv3c-8fxr"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

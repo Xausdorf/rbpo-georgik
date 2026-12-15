@@ -10,6 +10,8 @@ public sealed class GetFastApiFactory(
     Dictionary<string, string?>? settings = null) : WebApplicationFactory<Program>
 {
     public string SigningKey { get; } = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+    public string AdminEmail { get; } = AuthTestData.Email();
+    public string AdminPassword { get; } = AuthTestData.Password();
     public string CourierEmail { get; } = AuthTestData.Email();
     public string CourierPassword { get; } = AuthTestData.Password();
     public string DispatcherEmail { get; } = AuthTestData.Email();
@@ -24,6 +26,9 @@ public sealed class GetFastApiFactory(
             {
                 ["ConnectionStrings:DefaultConnection"] = connectionString,
                 ["Jwt:SigningKey"] = SigningKey,
+                ["Delivery:Key"] = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
+                ["Seed:AdminEmail"] = AdminEmail,
+                ["Seed:AdminPassword"] = AdminPassword,
                 ["Seed:CourierEmail"] = CourierEmail,
                 ["Seed:CourierPassword"] = CourierPassword,
                 ["Seed:DispatcherEmail"] = DispatcherEmail,

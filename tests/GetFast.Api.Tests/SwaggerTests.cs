@@ -2,8 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using GetFast.Api.Auth;
-using GetFast.Api.Identity;
-using Microsoft.Extensions.DependencyInjection;
+using System.Net.Http.Json;
 
 namespace GetFast.Api.Tests;
 
@@ -32,8 +31,12 @@ public sealed class SwaggerTests(PostgreSqlFixture database) : IClassFixture<Pos
     {
         await using var factory = new GetFastApiFactory(database.ConnectionString, "Production");
         using var client = factory.CreateClient();
+        var credentials = new { email = AuthTestData.Email(), password = AuthTestData.Password() };
+        using var registration = await client.PostAsJsonAsync("/auth/register", credentials);
+        registration.EnsureSuccessStatusCode();
+        using var login = await client.PostAsJsonAsync("/auth/login", credentials);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            factory.Services.GetRequiredService<JwtTokenService>().Create(new AppUser { Id = Guid.NewGuid() }, [RoleNames.Dispatcher]).AccessToken);
+            (await login.Content.ReadFromJsonAsync<LoginResponse>())!.AccessToken);
         using var response = await client.GetAsync(path);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -51,13 +54,13 @@ public sealed class SwaggerTests(PostgreSqlFixture database) : IClassFixture<Pos
         var bearer = schemes.GetProperty("Bearer");
         Assert.Equal("http", bearer.GetProperty("type").GetString());
         Assert.Equal("bearer", bearer.GetProperty("scheme").GetString());
-        foreach (var path in new[] { "/courier/tasks", "/dispatch/shipments" })
+        foreach (var path in new[] { "/courier/tasks", "/dispatch/shipments", "/admin/users", "/admin/cases" })
         {
             var operation = root.GetProperty("paths").GetProperty(path).GetProperty("get");
             var security = operation.TryGetProperty("security", out var own) ? own : root.GetProperty("security");
             Assert.True(security[0].TryGetProperty("Bearer", out _));
         }
-        foreach (var (path, method) in new[] { ("/health", "get"), ("/auth/register", "post"), ("/auth/login", "post") })
+        foreach (var (path, method) in new[] { ("/health", "get"), ("/auth/register", "post"), ("/auth/login", "post"), ("/auth/activate", "post") })
         {
             var operation = root.GetProperty("paths").GetProperty(path).GetProperty(method);
             Assert.Equal(0, operation.GetProperty("security").GetArrayLength());
