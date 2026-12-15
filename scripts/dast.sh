@@ -25,6 +25,7 @@ for img in "$pg" "$py" "$scanner"; do
 done > "$out/stand.txt"
 docker network create --internal "$net" >/dev/null
 export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+export Seed__AdminPassword="Aa1!$(openssl rand -hex 20)"
 export Seed__CourierPassword="Aa1!$(openssl rand -hex 20)"
 export Seed__DispatcherPassword="Aa1!$(openssl rand -hex 20)"
 export Delivery__Key=$(openssl rand -hex 32)
@@ -38,6 +39,7 @@ for i in {1..60}; do
 done
 docker run -d --name "$api" --network "$net" --cap-drop=ALL --security-opt=no-new-privileges:true -e ASPNETCORE_ENVIRONMENT=Development \
   -e ConnectionStrings__DefaultConnection -e Jwt__SigningKey -e Delivery__Key \
+  -e Seed__AdminEmail=admin@example.invalid -e Seed__AdminPassword \
   -e Seed__CourierEmail=courier@example.invalid -e Seed__CourierPassword \
   -e Seed__DispatcherEmail=dispatcher@example.invalid -e Seed__DispatcherPassword "$image" >/dev/null
 # ZAP и клиент обращаются к API через общий loopback.

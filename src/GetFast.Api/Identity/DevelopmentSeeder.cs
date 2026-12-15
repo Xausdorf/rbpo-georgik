@@ -1,6 +1,7 @@
 using GetFast.Api.Auth;
 using GetFast.Api.Data;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace GetFast.Api.Identity;
 
@@ -10,14 +11,19 @@ public static class DevelopmentSeeder
     {
         var courier = ReadCredentials(configuration, RoleNames.Courier);
         var dispatcher = ReadCredentials(configuration, RoleNames.Dispatcher);
-        if (string.Equals(courier.Email, dispatcher.Email, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Укажите разные адреса электронной почты для курьера и диспетчера.");
+        var admin = ReadCredentials(configuration, RoleNames.Admin);
+        var emails = new[] { courier.Email, dispatcher.Email, admin.Email };
+        if (emails.Distinct(StringComparer.OrdinalIgnoreCase).Count() != emails.Length)
+            throw new InvalidOperationException("Для каждой служебной роли нужен отдельный адрес электронной почты.");
 
         var database = services.GetRequiredService<GetFastDbContext>();
         await using var transaction = await database.Database.BeginTransactionAsync();
+        // Два экземпляра учебного стенда могут стартовать одновременно.
+        await database.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(840023, 1)");
         var users = services.GetRequiredService<UserManager<AppUser>>();
         await CreateEmployeeAsync(users, courier.Email, courier.Password, RoleNames.Courier);
         await CreateEmployeeAsync(users, dispatcher.Email, dispatcher.Password, RoleNames.Dispatcher);
+        await CreateEmployeeAsync(users, admin.Email, admin.Password, RoleNames.Admin);
         await transaction.CommitAsync();
     }
 

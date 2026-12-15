@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Numerics;
 using System.Net;
 using System.Net.Http.Headers;
@@ -16,17 +17,40 @@ using static System.Net.HttpStatusCode;
 
 namespace GetFast.Api.Tests;
 
-public sealed class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
+public sealed partial class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
 {
     private readonly GetFastApiFactory root = new(postgres.ConnectionString);
     private WebApplicationFactory<Program> server = null!;
     private HttpClient owner = null!, other = null!, dispatcher = null!, k1 = null!, k2 = null!, guest = null!;
     private Guid first, second;
     private readonly PickupPause pause = new();
+    private readonly BeforeWritePause beforeWrite = new();
+
+    // JWT уже проверен. Приостанавливаем команду до блокировки строки пользователя.
+    private sealed class BeforeWritePause : DbCommandInterceptor
+    {
+        public Guid Target { get; set; }
+        public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Continue { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (Target != Guid.Empty && command.CommandText.Contains("FOR SHARE") &&
+                command.Parameters.Cast<DbParameter>().Any(p => p.Value is Guid id && id == Target))
+            {
+                Waiting.TrySetResult();
+                await Continue.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+            }
+            return result;
+        }
+    }
 
     // K1 уже прочитал назначение. Дадим диспетчеру сменить курьера до записи.
     private sealed class PickupPause : SaveChangesInterceptor
     {
+        public bool FailAudit { get; set; }
         public Guid Target { get; set; }
         public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Continue { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -34,6 +58,8 @@ public sealed class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<Po
         public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
             InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
+            if (FailAudit && eventData.Context!.ChangeTracker.Entries<Administration.AdminAuditEvent>().Any())
+                throw new DbUpdateConcurrencyException("Тест отказа записи аудита");
             if (Target != Guid.Empty && eventData.Context!.ChangeTracker.Entries<Shipment>()
                 .Any(e => e.Entity.Id == Target && e.Entity.Status == Stage.PickedUp))
             {
@@ -47,7 +73,7 @@ public sealed class DeliveryTests(PostgreSqlFixture postgres) : IClassFixture<Po
     public async Task InitializeAsync()
     {
         server = root.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            services.ConfigureDbContext<GetFastDbContext>(options => options.AddInterceptors(pause))));
+            services.ConfigureDbContext<GetFastDbContext>(options => options.AddInterceptors(pause, beforeWrite))));
         guest = server.CreateClient();
         await using var scope = server.Services.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();

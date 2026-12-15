@@ -80,12 +80,13 @@ def run():
     else:
         raise RuntimeError("ZAP не запустился")
     request("anonymous", "/health", 200)
+    request("anonymous", "/admin/users", 401)
     request("anonymous", "/dispatch/shipments", 401)
     request("anonymous", "/courier/tasks", 401)
     request("anonymous", "/shipments/my", 401)
     report["anonymous_alerts"] = alerts()
     for role, name in (("owner", "Sender"), ("other", "Sender"),
-                       ("courier", "Courier"), ("dispatcher", "Dispatcher")):
+                       ("courier", "Courier"), ("dispatcher", "Dispatcher"), ("admin", "Admin")):
         password = ("Aa1!" + secrets.token_hex(18) if name == "Sender"
                     else os.environ["Seed__" + name + "Password"])
         credentials = dict(email=role + "@example.invalid", password=password)
@@ -170,6 +171,47 @@ def run():
     request("dispatcher", dispatch + "/events", 200)
     assert request("anonymous", track, 200)["status"] == "Returned"
     checkpoint("returned")
+
+    # Приглашение получает только тестовый сотрудник через отдельный канал.
+    for role in ("owner", "courier", "dispatcher"):
+        request(role, "/admin/users", 403)
+    request("admin", assign, 403, order)
+    request("admin", "/shipments/" + sid + "/code", 403, {})
+    request("admin", "/courier/tasks", 403)
+    employee = {"email": "new@example.invalid"}
+    invitation = request("admin", "/admin/couriers", 201, employee)
+    assert set(invitation) == {"id", "role", "status", "expiresUtc"}
+    print("INVITE " + invitation["id"], flush=True)
+    employee["password"] = "Aa1!" + secrets.token_hex(18)
+    activation = dict(userId=invitation["id"], token=input(), password=employee["password"])
+    request("anonymous", "/auth/activate", 204, activation)
+    request("anonymous", "/auth/activate", 400, activation)
+    tokens["replacement"] = request("anonymous", "/auth/login", 200, employee)["accessToken"]
+    complaint = request("dispatcher", "/dispatch/cases", 201, dict(
+        subjectId=courier, shipmentId=sid, category="DeliveryDisputed", description="Check delivery"))
+    case = "/admin/cases/" + complaint["id"]
+    request("admin", case + "/events", 404)
+    request("admin", case + "/take", 204, {})
+    details = request("admin", case, 200)
+    history = request("admin", case + "/events", 200)
+    assert history[-1]["newStatus"] == "Delivered"
+    assert all(not {"address", "phone", "recipient", "tracking"}.intersection(e) for e in history)
+    user = "/admin/users/" + courier
+    version = request("admin", user, 200)["accessVersion"]
+    suspended = request("admin", user + "/suspend", 200, dict(
+        expectedVersion=version, reason="Investigation", caseId=complaint["id"]))
+    request("courier", "/courier/tasks", 401)
+    assert courier not in [r["id"] for r in request("dispatcher", "/dispatch/couriers", 200)]
+    request("admin", user + "/reinstate", 204, dict(
+        expectedVersion=suspended["accessVersion"], reason="InvestigationClosed", caseId=complaint["id"]))
+    request("courier", "/courier/tasks", 401)
+    request("admin", case + "/resolve", 204, dict(
+        expectedVersion=details["version"], decision="NoViolation", conclusion="Checked history"))
+    audit = request("admin", "/admin/audit?caseId=" + complaint["id"], 200)
+    assert {"CaseResolved", "Suspended", "Reinstated", "ShipmentHistoryViewed"} <= {e["action"] for e in audit}
+    assert request("dispatcher", "/dispatch/cases/" + complaint["id"], 200)["status"] == "Resolved"
+    request("admin", "/admin/users/" + invitation["id"] + "/revoke-sessions", 204, {"expectedVersion": 2})
+    request("replacement", "/courier/tasks", 401)
     report["cumulative_alerts"] = alerts()
     # Убираем тела, заголовки и параметры пути. Оставляем номер правила и маршрут.
     items = zap("alert/view/alerts/?baseurl=" + TARGET + "&start=0&count=1000")["alerts"]

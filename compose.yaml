@@ -27,6 +27,8 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       Delivery__Key: ${DELIVERY_KEY:?Задайте отдельный ключ DELIVERY_KEY в .env}
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Задайте JWT_SIGNING_KEY в файле .env}
+      Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
       Seed__CourierEmail: ${SEED_COURIER_EMAIL:-}
       Seed__CourierPassword: ${SEED_COURIER_PASSWORD:-}
       Seed__DispatcherEmail: ${SEED_DISPATCHER_EMAIL:-}

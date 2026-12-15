@@ -20,7 +20,7 @@ run() {
 : > "$out/status.txt"
 git rev-parse HEAD > "$out/commit.txt"
 git status --porcelain --untracked-files=normal > "$out/tree.txt"
-dotnet --info > "$out/sdk.txt"
+dotnet --info | sed "s|$HOME/|~/|g" > "$out/sdk.txt"
 dotnet restore GetFast.sln --locked-mode
 run sast dotnet build src/GetFast.Api -c Release --no-restore -t:Rebuild \
   -p:EnableNETAnalyzers=true -p:AnalysisModeSecurity=All "-p:ErrorLog=$out/sast.sarif"
@@ -49,7 +49,28 @@ if [[ -s "$tmp/image" ]]; then
   docker image inspect getfast:candidate --format '{{.Id}}' > "$out/image-id.txt"
   run dast bash scripts/dast.sh
   docker save getfast:candidate -o "$tmp/app.tar"
-  scan() { docker run --rm -v "$tmp:/input:ro" -v "$out:/reports" "$trivy" image --input /input/app.tar --quiet "$@"; }
+  # Docker с хранилищем containerd выдаёт digest манифеста, Trivy может записать digest конфигурации.
+  digest=$(cat "$out/image-id.txt")
+  python3 - "$tmp/app.tar" "$digest" "$out" <<'PY'
+import hashlib, json, pathlib, sys, tarfile
+with tarfile.open(sys.argv[1]) as archive:
+    try:
+        blob = archive.extractfile("blobs/sha256/" + sys.argv[2].split(":")[1]).read()
+    except KeyError:
+        pass  # Классическое хранилище Docker без OCI blobs.
+    else:
+        if "config" in json.loads(blob) and "layers" in json.loads(blob):
+            assert "sha256:" + hashlib.sha256(blob).hexdigest() == sys.argv[2]
+            pathlib.Path(sys.argv[3], "manifest.oci.json").write_bytes(blob)
+PY
+  cache_args=()
+  if [[ -n ${GETFAST_TRIVY_CACHE:-} ]]; then
+    cache_args=(-v "$GETFAST_TRIVY_CACHE:/root/.cache/trivy")
+  fi
+  scan() {
+    docker run --rm -v "$tmp:/input:ro" -v "$out:/reports" "${cache_args[@]}" \
+      "$trivy" image --timeout 25m --input /input/app.tar --quiet "$@"
+  }
   run sbom scan --format cyclonedx --output /reports/sbom.cdx.json
   run image scan --scanners vuln --format json --output /reports/image.json
 fi

@@ -27,6 +27,7 @@ public sealed class LoginTests(PostgreSqlFixture database) : IClassFixture<Postg
         Assert.Equal(1800, body.RootElement.GetProperty("expiresInSeconds").GetInt32());
         using var claims = TokenPayload(body.RootElement.GetProperty("accessToken").GetString()!);
         Assert.Equal(registered.RootElement.GetProperty("id").GetString(), claims.RootElement.GetProperty("sub").GetString());
+        Assert.Equal(1, claims.RootElement.GetProperty("ver").GetInt64());
         Assert.Equal("Sender", claims.RootElement.GetProperty("role").GetString());
         Assert.Equal("GetFast", claims.RootElement.GetProperty("iss").GetString());
         Assert.Equal("GetFast.Api", claims.RootElement.GetProperty("aud").GetString());

@@ -36,6 +36,7 @@ public sealed class RegistrationTests(PostgreSqlFixture database) : IClassFixtur
 
     [Theory]
     [InlineData("role", "Dispatcher")]
+    [InlineData("role", "Admin")]
     [InlineData("role", "Courier")]
     [InlineData("Role", "dispatcher")]
     [InlineData("isAdmin", "true")]

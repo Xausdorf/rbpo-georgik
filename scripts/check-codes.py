@@ -1,5 +1,8 @@
 """Проверка SR-07 на хосте. Клиент внутри стенда не получает доступ к Docker."""
+import hashlib
+import io
 import json
+import tarfile
 from pathlib import Path
 import re
 import subprocess
@@ -32,7 +35,7 @@ def inspect_stage(api, db, stage, codes):
 
 def run(api, db, private, out, image):
     cmd = ["docker", "run", "--rm", "-i", "--network", "container:" + api,
-           "-e", "Seed__CourierPassword", "-e", "Seed__DispatcherPassword",
+           "-e", "Seed__AdminPassword", "-e", "Seed__CourierPassword", "-e", "Seed__DispatcherPassword",
            "-v", str(Path("scripts/dast.py").resolve()) + ":/dast.py:ro",
            "-v", private + ":/private", image, "python", "/dast.py"]
     stages = []
@@ -52,7 +55,23 @@ def run(api, db, private, out, image):
             if check["stored_macs"] != macs or check["db_dump_hits"] or check["log_hits"]:
                 raise RuntimeError("Проверка SR-07 не прошла на этапе " + stage)
             print("ok", file=client.stdin, flush=True)
+        invite = re.fullmatch(r"INVITE ([0-9a-f-]{36})", client.stdout.readline().strip())
+        if not invite:
+            raise RuntimeError("Клиент не дошёл до проверки приглашения")
+        archive = subprocess.check_output(["docker", "cp", api + ":/tmp/getfast-" + invite[1] + ".invite", "-"])
+        with tarfile.open(fileobj=io.BytesIO(archive)) as files:
+            member, = files.getmembers()
+            token = files.extractfile(member).read()
+            if member.mode & 0o077 or not re.fullmatch(rb"[A-F0-9]{64}", token):
+                raise RuntimeError("Неверные права или формат приглашения")
+        dump = subprocess.check_output(["docker", "exec", db, "pg_dump", "-U", "postgres", "--data-only", "-d", "getfast"])
+        if token in dump or hashlib.sha256(token).hexdigest().upper().encode() not in dump:
+            raise RuntimeError("База должна содержать только хеш приглашения")
+        print(token.decode(), file=client.stdin, flush=True)
         result = json.load(client.stdout)
+        if token in subprocess.check_output(["docker", "logs", api], stderr=subprocess.STDOUT):
+            raise RuntimeError("Секрет приглашения попал в журнал")
+        result["invite"] = dict(private_file=True, hash_in_db=True, plaintext_in_dump=False, plaintext_in_log=False)
         if client.wait() != 0 or not result["complete"]:
             raise RuntimeError("DAST не завершился")
         Path(out, "dast.json").write_text(json.dumps(result, indent=2) + "\n")
