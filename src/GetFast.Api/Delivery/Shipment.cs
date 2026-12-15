@@ -11,6 +11,7 @@ public sealed class Shipment
     [Timestamp] public uint Version { get; set; }
     public Guid SenderId { get; init; }
     public Guid? CourierId { get; set; }
+    public bool NeedsReassignment { get; set; }
     public string Tracking { get; init; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
     public required string Pickup { get; init; }
     public required string Address { get; init; }
@@ -61,6 +62,7 @@ public record Quote(decimal Weight, int Zone);
 public record CreateShipment(string Pickup, string Recipient, string Address, string Phone,
     decimal Weight, int Zone, string Dimensions, decimal DeclaredValue);
 public record Assignment(Guid CourierId, DateOnly? Expected = null);
+public record Reassignment(Guid CourierId, uint ExpectedVersion, bool HandoverConfirmed);
 public record ReturnOrder(Guid CourierId, string Reason);
 public record Confirmation(string Code);
 public record Failure(string Reason);

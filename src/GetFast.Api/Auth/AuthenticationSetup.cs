@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using GetFast.Api.Data;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
@@ -16,11 +17,11 @@ public static class AuthenticationSetup
             {
                 options.Events = new JwtBearerEvents
                 {
-                    OnTokenValidated = context =>
+                    OnTokenValidated = async context =>
                     {
-                        if (!Guid.TryParse(context.Principal?.FindFirst("sub")?.Value, out var id) || id == Guid.Empty)
-                            context.Fail("Invalid subject");
-                        return Task.CompletedTask;
+                        var db = context.HttpContext.RequestServices.GetRequiredService<GetFastDbContext>();
+                        if (!await AccountAccess.IsCurrent(db, context.Principal))
+                            context.Fail("Недействительный сеанс.");
                     }
                 };
                 options.MapInboundClaims = false;

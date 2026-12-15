@@ -15,9 +15,10 @@ public sealed class IdentityTests(PostgreSqlFixture database) : IClassFixture<Po
         var context = scope.ServiceProvider.GetRequiredService<GetFastDbContext>();
 
         Assert.NotNull(context.Model.FindEntityType("GetFast.Api.Identity.AppUser"));
+        Assert.False(context.Database.HasPendingModelChanges());
         Assert.Empty(await context.Database.GetPendingMigrationsAsync());
         var roles = await context.Database.SqlQueryRaw<string>("SELECT \"Name\" AS \"Value\" FROM \"AspNetRoles\"")
             .ToListAsync();
-        Assert.Equal(["Courier", "Dispatcher", "Sender"], roles.Order().ToArray());
+        Assert.Equal(["Admin", "Courier", "Dispatcher", "Sender"], roles.Order().ToArray());
     }
 }

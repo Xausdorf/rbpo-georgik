@@ -1,7 +1,7 @@
 name: GetFast verification
 on:
   push:
-    branches: [main, "ek3/**"]
+    branches: [main, "ek3/**", "feature/admin-accounts"]
     paths-ignore: ["**/*.md", "evidence/**"]
   workflow_dispatch:
 permissions:

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using GetFast.Api.Auth;
 using GetFast.Api.Data;
 using GetFast.Api.Delivery;
 using GetFast.Api.Identity;
@@ -12,9 +13,9 @@ public static class RoleEndpoints
 
     public static void MapRoleEndpointGroups(this IEndpointRouteBuilder endpoints)
     {
-        var sender = endpoints.MapGroup("/shipments").RequireAuthorization(RoleNames.Sender);
-        var courier = endpoints.MapGroup("/courier/tasks").RequireAuthorization(RoleNames.Courier);
-        var dispatch = endpoints.MapGroup("/dispatch").RequireAuthorization(RoleNames.Dispatcher);
+        var sender = endpoints.MapGroup("/shipments").RequireAuthorization(RoleNames.Sender).AddEndpointFilter(AccountAccess.GuardWrites);
+        var courier = endpoints.MapGroup("/courier/tasks").RequireAuthorization(RoleNames.Courier).AddEndpointFilter(AccountAccess.GuardWrites);
+        var dispatch = endpoints.MapGroup("/dispatch").RequireAuthorization(RoleNames.Dispatcher).AddEndpointFilter(AccountAccess.GuardWrites);
 
         sender.MapPost("/quote", async (Quote request, DeliveryService service) =>
             await service.Price(request.Weight, request.Zone) is decimal cost
@@ -58,13 +59,15 @@ public static class RoleEndpoints
             service.Deliver(UserId(user), id, request));
 
         dispatch.MapGet("/couriers", (GetFastDbContext db) =>
-            (from link in db.UserRoles join role in db.Roles on link.RoleId equals role.Id
-             where role.Name == RoleNames.Courier select new { id = link.UserId }).ToListAsync());
-        dispatch.MapGet("/shipments", (GetFastDbContext db) =>
-            db.Shipments.Select(s => new { s.Id, s.Status, s.CourierId, s.Expected, s.Attempts,
+            db.ActiveCouriers().Select(id => new { id }).ToListAsync());
+        dispatch.MapGet("/shipments", (bool? needsReassignment, GetFastDbContext db) =>
+            db.Shipments.Where(s => !needsReassignment.HasValue || s.NeedsReassignment == needsReassignment)
+                .Select(s => new { s.Id, s.SenderId, s.Status, s.NeedsReassignment, s.Version, s.CourierId, s.Expected, s.Attempts,
                 s.Cost, s.Pickup, s.Address, s.Phone, s.Recipient, blocked = s.WrongCodes >= 5 }).ToListAsync());
         dispatch.MapPost("/shipments/{id:guid}/assign", (Guid id, Assignment order, ClaimsPrincipal user, DeliveryService service) =>
             service.Assign(UserId(user), id, order));
+        dispatch.MapPost("/shipments/{id:guid}/reassign", (Guid id, Reassignment order, ClaimsPrincipal user, DeliveryService service) =>
+            service.Reassign(UserId(user), id, order));
         dispatch.MapPost("/shipments/{id:guid}/return", (Guid id, ReturnOrder order, ClaimsPrincipal user, DeliveryService service) =>
             service.StartReturn(UserId(user), id, order));
         dispatch.MapGet("/shipments/{id:guid}/events", async (Guid id, GetFastDbContext db) =>

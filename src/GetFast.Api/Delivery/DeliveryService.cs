@@ -46,6 +46,7 @@ public sealed class DeliveryService(GetFastDbContext db, ReceiptCodes codes, ILo
         {
             if (s.Status is not (Stage.Created or Stage.AwaitingPickup)) return Results.Conflict();
             s.Status = Stage.Cancelled;
+            s.NeedsReassignment = false;
             s.CodeMac = null;
             s.CourierId = null;
             await Save(s, before, owner, "Sender", "Cancelled");
@@ -63,7 +64,8 @@ public sealed class DeliveryService(GetFastDbContext db, ReceiptCodes codes, ILo
         var s = await db.Shipments.FindAsync(id);
         if (s == null) return Results.NotFound();
         var before = s.State();
-        if (!await db.IsCourier(order.CourierId)) return Results.BadRequest();
+        if (s.NeedsReassignment) return Results.Conflict();
+        if (await db.CheckCourier(order.CourierId) is { } problem) return problem;
         if (order.Expected.HasValue)
         {
             if (s.Status != Stage.Failed || order.Expected <= DateOnly.FromDateTime(DateTime.UtcNow))
@@ -87,13 +89,30 @@ public sealed class DeliveryService(GetFastDbContext db, ReceiptCodes codes, ILo
         return Results.NoContent();
     }
 
+    public async Task<IResult> Reassign(Guid dispatcher, Guid id, Reassignment order)
+    {
+        var s = await db.Shipments.FindAsync(id);
+        if (s == null) return Results.NotFound();
+        if (!s.NeedsReassignment || s.Version != order.ExpectedVersion ||
+            s.Status is not (Stage.AwaitingPickup or Stage.InTransit or Stage.Returning) ||
+            (s.Status != Stage.AwaitingPickup && !order.HandoverConfirmed)) return Results.Conflict();
+        if (await db.CheckCourier(order.CourierId) is { } problem) return problem;
+
+        var before = s.State();
+        s.CourierId = order.CourierId;
+        s.NeedsReassignment = false;
+        await Save(s, before, dispatcher, "Dispatcher", "Reassigned",
+            s.Status == Stage.AwaitingPickup ? null : "HandoverConfirmed");
+        return Results.NoContent();
+    }
+
     public async Task<IResult> StartReturn(Guid dispatcher, Guid id, ReturnOrder order)
     {
         var s = await db.Shipments.FindAsync(id);
         if (s == null) return Results.NotFound();
         if (s.Status != Stage.Failed) return Results.Conflict();
-        if (order.Reason is not ("Refused" or "AttemptsExhausted" or "Blocked") ||
-            !await db.IsCourier(order.CourierId)) return Results.BadRequest();
+        if (order.Reason is not ("Refused" or "AttemptsExhausted" or "Blocked")) return Results.BadRequest();
+        if (await db.CheckCourier(order.CourierId) is { } problem) return problem;
         if (order.Reason == "Blocked" && s.WrongCodes < 5) return Results.Conflict();
         var before = s.State();
         s.Status = Stage.Returning;

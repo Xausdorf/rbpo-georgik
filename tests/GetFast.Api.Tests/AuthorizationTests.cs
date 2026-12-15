@@ -21,6 +21,13 @@ namespace GetFast.Api.Tests;
 public sealed class AuthorizationTests(PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>
 {
     [Theory]
+    [InlineData("Admin", "/dispatch/shipments", HttpStatusCode.Forbidden)]
+    [InlineData("Admin", "/courier/tasks", HttpStatusCode.Forbidden)]
+    [InlineData("Admin", "/shipments/my", HttpStatusCode.Forbidden)]
+    [InlineData("Admin", "/admin/users", HttpStatusCode.OK)]
+    [InlineData("Courier", "/admin/users", HttpStatusCode.Forbidden)]
+    [InlineData("Dispatcher", "/admin/users", HttpStatusCode.Forbidden)]
+    [InlineData("Sender", "/admin/users", HttpStatusCode.Forbidden)]
     [InlineData("Sender", "/dispatch/shipments", HttpStatusCode.Forbidden)]
     [InlineData("Courier", "/dispatch/shipments", HttpStatusCode.Forbidden)]
     [InlineData("Dispatcher", "/dispatch/shipments", HttpStatusCode.OK)]
@@ -38,6 +45,7 @@ public sealed class AuthorizationTests(PostgreSqlFixture database) : IClassFixtu
             using var registered = await client.PostAsJsonAsync("/auth/register", new { email, password });
             Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
         }
+        else if (role == "Admin") { email = factory.AdminEmail; password = factory.AdminPassword; }
         else if (role == "Courier") { email = factory.CourierEmail; password = factory.CourierPassword; }
         else { email = factory.DispatcherEmail; password = factory.DispatcherPassword; }
         using var login = await client.PostAsJsonAsync("/auth/login", new { email, password });
@@ -46,7 +54,7 @@ public sealed class AuthorizationTests(PostgreSqlFixture database) : IClassFixtu
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.RootElement.GetProperty("accessToken").GetString());
         using var response = await client.GetAsync(path);
         Assert.Equal(expected, response.StatusCode);
-        if (expected == HttpStatusCode.OK) Assert.Equal("[]", await response.Content.ReadAsStringAsync());
+        if (expected == HttpStatusCode.OK && role != "Admin") Assert.Equal("[]", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -73,6 +81,8 @@ public sealed class AuthorizationTests(PostgreSqlFixture database) : IClassFixtu
     }
 
     [Theory]
+    [InlineData("missing-version")]
+    [InlineData("wrong-role")]
     [InlineData("expired")]
     [InlineData("future")]
     [InlineData("signature")]
@@ -87,10 +97,18 @@ public sealed class AuthorizationTests(PostgreSqlFixture database) : IClassFixtu
         using var client = factory.CreateClient();
         var key = defect == "signature" ? Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N") : factory.SigningKey;
         var now = DateTime.UtcNow;
+        await using var scope = factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<AppUser>>();
+        var user = (await users.FindByEmailAsync(factory.DispatcherEmail))!;
+        var claims = new List<Claim>
+        {
+            new("sub", user.Id.ToString()), new("role", defect == "wrong-role" ? "Admin" : "Dispatcher")
+        };
+        if (defect != "missing-version") claims.Add(new Claim("ver", "1"));
         var token = new JwtSecurityToken(
             defect == "issuer" ? "Other" : JwtSettings.Issuer,
             defect == "audience" ? "Other" : JwtSettings.Audience,
-            [new Claim("sub", Guid.NewGuid().ToString()), new Claim("role", "Dispatcher")],
+            claims,
             notBefore: defect == "future" ? now.AddMinutes(1) : now.AddMinutes(-2),
             expires: defect == "no-expiry" ? null : defect == "expired" ? now.AddSeconds(-1) : now.AddMinutes(30),
             signingCredentials: defect == "unsigned" ? null : new SigningCredentials(
@@ -110,8 +128,10 @@ public sealed class AuthorizationTests(PostgreSqlFixture database) : IClassFixtu
         using var client = probeFactory.CreateClient();
         using var anonymous = await client.GetAsync("/test/fallback");
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var login = await client.PostAsJsonAsync("/auth/login",
+            new { email = factory.AdminEmail, password = factory.AdminPassword });
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            probeFactory.Services.GetRequiredService<JwtTokenService>().Create(new AppUser { Id = Guid.NewGuid() }, [RoleNames.Sender]).AccessToken);
+            (await login.Content.ReadFromJsonAsync<LoginResponse>())!.AccessToken);
         using var authenticated = await client.GetAsync("/test/fallback");
         Assert.Equal(HttpStatusCode.OK, authenticated.StatusCode);
         var endpoint = probeFactory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
@@ -125,15 +145,23 @@ public sealed class AuthorizationTests(PostgreSqlFixture database) : IClassFixtu
         var path = endpoint.RoutePattern.RawText!;
         if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
         {
-            Assert.True(path is "/health" or "/auth/register" or "/auth/login" or "/track/{trackNumber}" or "/track/{trackNumber}/reschedule", $"Для {path} нужен вход.");
+            Assert.True(path is "/health" or "/auth/register" or "/auth/login" or "/auth/activate" or "/track/{trackNumber}" or "/track/{trackNumber}/reschedule", $"Для {path} нужен вход.");
             return;
         }
         var policies = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>();
         Assert.NotEmpty(policies);
         var combined = await AuthorizationPolicy.CombineAsync(provider, policies);
         Assert.NotNull(combined);
-        Assert.Contains(combined.Requirements, requirement => requirement is RolesAuthorizationRequirement roles &&
-            roles.AllowedRoles.Any(role => role is RoleNames.Sender or RoleNames.Courier or RoleNames.Dispatcher));
+        var role = path.Split('/')[1] switch
+        {
+            "admin" => RoleNames.Admin,
+            "dispatch" => RoleNames.Dispatcher,
+            "courier" => RoleNames.Courier,
+            "shipments" => RoleNames.Sender,
+            _ => throw new InvalidOperationException(path)
+        };
+        var requirement = Assert.Single(combined.Requirements.OfType<RolesAuthorizationRequirement>());
+        Assert.Equal([role], requirement.AllowedRoles);
     }
 
     private sealed class ProbeEndpointStartupFilter : IStartupFilter

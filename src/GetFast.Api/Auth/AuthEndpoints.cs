@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using GetFast.Api.Administration;
 using GetFast.Api.Data;
 using GetFast.Api.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -11,6 +12,11 @@ public static class AuthEndpoints
 {
     public static void MapAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapPost("/auth/activate", (ActivateEmployee input, EmployeeService service) => service.Activate(input))
+            .AllowAnonymous()
+            .RequireRateLimiting("credentials")
+            .WithSummary("Активировать приглашение и установить пароль сотрудника");
+
         endpoints.MapPost("/auth/register", RegisterAsync)
             .AllowAnonymous()
             .WithName("RegisterSender")
@@ -19,6 +25,7 @@ public static class AuthEndpoints
             .ProducesValidationProblem();
         endpoints.MapPost("/auth/login", LoginAsync)
             .AllowAnonymous()
+            .RequireRateLimiting("credentials")
             .WithName("Login")
             .WithSummary("Получить токен для входа на 30 минут")
             .Produces<LoginResponse>()
@@ -46,7 +53,7 @@ public static class AuthEndpoints
             created = await users.CreateAsync(user, request.Password);
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
-            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "UserNameIndex" })
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "UserNameIndex" or "EmailIndex" })
         {
             return IdentityError(IdentityResult.Failed(new IdentityError { Code = "DuplicateUserName" }));
         }
@@ -66,9 +73,12 @@ public static class AuthEndpoints
             statusCode: StatusCodes.Status201Created);
     }
 
-    internal static bool ValidCredentials(string? email, string? password) =>
+    internal static bool ValidEmail(string? email) =>
         !string.IsNullOrWhiteSpace(email) && email.Length <= 256 &&
-        new EmailAddressAttribute().IsValid(email.Trim()) &&
+        new EmailAddressAttribute().IsValid(email.Trim());
+
+    internal static bool ValidCredentials(string? email, string? password) =>
+        ValidEmail(email) &&
         !string.IsNullOrEmpty(password) && password.Length <= 128;
 
     private static async Task<IResult> LoginAsync(LoginRequest request, UserManager<AppUser> users, JwtTokenService tokens)
@@ -77,7 +87,7 @@ public static class AuthEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["credentials"] = ["Проверьте адрес электронной почты и пароль."] });
 
         var user = await users.FindByEmailAsync(request.Email.Trim());
-        if (user is null || !await users.CheckPasswordAsync(user, request.Password))
+        if (user is null || !await users.CheckPasswordAsync(user, request.Password) || user.AccountStatus != AccountStatus.Active)
             return Results.Unauthorized();
 
         return Results.Ok(tokens.Create(user, await users.GetRolesAsync(user)));

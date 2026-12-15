@@ -1,0 +1,10 @@
+{
+  "before": "InTransit",
+  "settingsPreserved": true,
+  "legacyTokenStatus": 401,
+  "unchangedEvents": 4,
+  "originalCodeAccepted": true,
+  "after": "Delivered",
+  "to": "568bba10ad9d7c5d1fa3077291d887fd390f66f2",
+  "from": "a29d4ae6f8aff422bfd946013f646c4c7f0452bf"
+}
