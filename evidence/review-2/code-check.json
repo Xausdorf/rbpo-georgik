@@ -1,0 +1,65 @@
+{
+  "complete": true,
+  "checks": [
+    {
+      "stage": "created",
+      "issued_values": 1,
+      "stored_macs": 1,
+      "db_dump_hits": 0,
+      "log_hits": 0,
+      "sms_status_messages": 1
+    },
+    {
+      "stage": "reissued",
+      "issued_values": 2,
+      "stored_macs": 1,
+      "db_dump_hits": 0,
+      "log_hits": 0,
+      "sms_status_messages": 1
+    },
+    {
+      "stage": "four_errors",
+      "issued_values": 2,
+      "stored_macs": 1,
+      "db_dump_hits": 0,
+      "log_hits": 0,
+      "sms_status_messages": 4
+    },
+    {
+      "stage": "delivered",
+      "issued_values": 2,
+      "stored_macs": 0,
+      "db_dump_hits": 0,
+      "log_hits": 0,
+      "sms_status_messages": 5
+    },
+    {
+      "stage": "rescheduled",
+      "issued_values": 3,
+      "stored_macs": 1,
+      "db_dump_hits": 0,
+      "log_hits": 0,
+      "sms_status_messages": 10
+    },
+    {
+      "stage": "blocked",
+      "issued_values": 3,
+      "stored_macs": 1,
+      "db_dump_hits": 0,
+      "log_hits": 0,
+      "sms_status_messages": 11
+    },
+    {
+      "stage": "returned",
+      "issued_values": 3,
+      "stored_macs": 0,
+      "db_dump_hits": 0,
+      "log_hits": 0,
+      "sms_status_messages": 14
+    }
+  ],
+  "issued_values": 3,
+  "log_hits": 0,
+  "db_dump_hits": 0,
+  "sms_status_messages": 14
+}

@@ -4,23 +4,26 @@ GetFast помогает городской курьерской службе в
 
 В этой ветке появился **администратор**. Он приглашает курьеров и диспетчеров, завершает сеансы, блокирует и восстанавливает аккаунты, рассматривает обращения и проверяет журнал. Задания по-прежнему распределяет диспетчер. [Инструкция для администратора](docs/administration.md) показывает, как провести разбор жалобы и передать незавершённые доставки.
 
-Изменения сделаны после ЕК3. У [исходного снимка ЕК3](https://github.com/Xausdorf/rbpo-georgik/tree/a29d4ae6f8aff422bfd946013f646c4c7f0452bf) своё [решение о выпуске](docs/release-decision.md). Оно относится только к проверенному тогда образу.
+**Проверка ЕК3 от 15 декабря 2026 года.** [Сборка `65edd46`](https://github.com/Xausdorf/rbpo-georgik/actions/runs/49542906131) прошла 89 тестов. Все 95 запросов к контейнеру вернули ожидаемые ответы. Из-за уязвимости High в `libc6` [решение о выпуске](docs/release-decision.md) ограничено одноразовым изолированным стендом до 20 декабря включительно.
+
+## Документация для защиты ЕК3
 
 | Что искать | Где смотреть |
 | --- | --- |
-| Что изменилось | [Проверка новой версии](docs/admin-verification.md), [запуск Actions](https://github.com/Xausdorf/rbpo-georgik/actions/runs/49542035333), [маршруты](src/GetFast.Api/Endpoints/AdminEndpoints.cs), [реализация](src/GetFast.Api/Administration), [тесты](tests/GetFast.Api.Tests/AdminTests.cs) |
-| Проверки ЕК3 | [Индекс ЕК3](docs/evidence-index.md) связывает восемь проверок с кодом и отчётами. В [реестре](docs/findings-register.md) разобраны семь находок и ограничения проверок |
-| Устройство сервиса | [Паспорт](PROJECT.md), [требования SR](docs/security-requirements.md), [потоки данных и угрозы T](docs/threat-model.md), [решения D](docs/design-decisions.md) |
+| Описание продукта и границы | [Паспорт](PROJECT.md) описывает роли, посылки, жалобы и сценарии доставки |
+| Угрозы и защита | [Модель угроз T](docs/threat-model.md) со схемой потоков, [требования SR](docs/security-requirements.md) с критериями приёмки, [проектные решения D](docs/design-decisions.md) |
+| Проверки и решение | [Индекс свидетельств](docs/evidence-index.md) связывает требования с тестами. [Реестр находок](docs/findings-register.md) объясняет результаты. [Решение о выпуске](docs/release-decision.md) фиксирует ограничения и сроки |
+| Администратор | [Как работать с API](docs/administration.md), [проверка миграции в VM](docs/admin-verification.md), [маршруты](src/GetFast.Api/Endpoints/AdminEndpoints.cs), [реализация](src/GetFast.Api/Administration), [тесты](tests/GetFast.Api.Tests/AdminTests.cs) |
 | Реализация | [Методы API](src/GetFast.Api/Endpoints/RoleEndpoints.cs), [правила доставки](src/GetFast.Api/Delivery/DeliveryService.cs), [хранилище](src/GetFast.Api/Data), [тесты](tests/GetFast.Api.Tests) |
-| Автоматизация | [GitHub Actions](.github/workflows/verify.yml), [сценарий проверки](scripts/verify.sh), [отчёты новой версии](evidence/admin), [отчёты ЕК3](evidence/ek3), [предыдущий запуск CI](evidence/rc), [состояние до обновления](evidence/before) |
+| Автоматизация | [GitHub Actions](.github/workflows/verify.yml), [сценарий проверки](scripts/verify.sh), [отчёты после слияния](evidence/review-2), [история проверок](docs/evidence-index.md#происхождение-данных) |
 | Команда | [Вклад M1, M2 и M3](CONTRIBUTIONS.md), [использование ИИ](AI_USAGE.md) |
 
 ## Как получить проверенную версию
 
-Из корня этой ветки выполните команды ниже. Сравнение охватывает исходники, сценарии и настройки сборки. Документация и отчёты сохранены после проверки кода.
+У проверенного кода и итогового комплекта с отчётами разные коммиты. Для сдачи нужен полный SHA комплекта, который показывает `git rev-parse HEAD`, либо тег `ek3`. Для проверки исходников выполните команды из корня репозитория. Сравнение охватывает исходники, сценарии и настройки сборки. Документация и отчёты сохранены после проверки кода.
 
 ```bash
-candidate=$(cat evidence/admin/commit.txt)
+candidate=$(cat evidence/review-2/commit.txt)
 git show -s --format='%H' "$candidate"
 git diff --exit-code "$candidate" HEAD -- src tests scripts .github .config .dockerignore .env.example compose.yaml Dockerfile global.json GetFast.sln
 ```
@@ -29,26 +32,27 @@ git diff --exit-code "$candidate" HEAD -- src tests scripts .github .config .doc
 
 ### Как сверить образ без Docker
 
-В этом запуске Docker указывает SHA-256 манифеста OCI, а Trivy указывает SHA-256 конфигурации внутри него. Из корня репозитория можно проверить обе связи. При успехе появится строка «Образ подтверждён» и два полных хеша.
+В Actions Docker и Trivy указали один ID конфигурации. В других средах Docker может выдать хеш манифеста OCI, который ссылается на конфигурацию. Команды сверяют сборку, запущенный контейнер, Trivy и SBOM. При успехе появится строка «Образ подтверждён».
 
 ```bash
 python3 - <<'PY'
 from pathlib import Path
 import hashlib, json
-root = Path("evidence/admin")
+root = Path("evidence/review-2")
 def report(name):
     return json.loads((root / name).read_bytes())
-manifest = (root / "manifest.oci.json").read_bytes()
 ref = (root / "image-id.txt").read_text().strip()
-assert ref == "sha256:" + hashlib.sha256(manifest).hexdigest()
-if (root / "image-context.json").is_file():
-    assert ref == report("image-context.json")["image"]
-config = json.loads(manifest)["config"]["digest"]
+assert ref == report("image-context.json")["image"]
+config = ref
+manifest = root / "manifest.oci.json"
+if manifest.is_file():
+    raw = manifest.read_bytes()
+    assert ref == "sha256:" + hashlib.sha256(raw).hexdigest()
+    config = json.loads(raw)["config"]["digest"]
 assert config == report("image.json")["Metadata"]["ImageID"]
-if (root / "sbom.cdx.json").is_file():
-    properties = report("sbom.cdx.json")["metadata"]["component"]["properties"]
-    assert [config] == [p["value"] for p in properties if p["name"] == "aquasecurity:trivy:ImageID"]
-print("Образ подтверждён", ref, config)
+properties = report("sbom.cdx.json")["metadata"]["component"]["properties"]
+assert [config] == [p["value"] for p in properties if p["name"] == "aquasecurity:trivy:ImageID"]
+print("Образ подтверждён", ref)
 PY
 ```
 
@@ -130,18 +134,20 @@ dotnet test GetFast.sln -c Release --no-build --filter FullyQualifiedName~Dispat
 | `PublicView` | Восемь треков проверены на повторы, соседние значения и постоянный шаг. Публичный ответ содержит три поля, переносы ограничены |
 | `DispatchAndCourier` | Для чужого, отсутствующего и закрытого задания курьер получает пустой `404`. Своё активное задание он видит |
 
-## Личная сверка для исходного снимка ЕК3
+## Перед защитой
 
-Для M1 полезно сопоставить `RealGuid` и `DispatchAndCourier` с F1, затем сверить пакеты Identity до обновления и после него. Для M2 важны порядок записей в `Reassignment`, проверка образа и условия отзыва исключения F4. Для M3 стоит сопоставить лимит и журнал в `TenConcurrent` и `QuotaSurvives` с семью снимками из F7. Пять сообщений ZAP о входе сами по себе ничего не говорят о хранении кода.
+Для демонстрации выберите один сценарий. Например, в E10 сравните запросы 85–90 из [DAST](evidence/review-2/dast.json) с тестом `BanBeforeWrite`. Запросы показывают, почему старый JWT остаётся недействительным после разблокировки. Тест отдельно проверяет, что произойдёт с командой, уже прошедшей проверку токена. Порядок событий разобран в [F9](docs/findings-register.md#f9-отзыв-доступа-во-время-смены).
+
+В [регламенте](https://github.com/hse-rbpo-bachelor-2026/course/blob/1bcabc4e4be3e17c983a33b5a2ea8d57350bedc2/assessment/EK3.md) после S12 действует функциональная заморозка. Если роль администратора добавлена после неё, для выбора оцениваемой версии учитывайте условия преподавателя. [Снимок до слияния](https://github.com/Xausdorf/rbpo-georgik/tree/ab4627aa78d9c3ebb48b68e920ac77b651b6b59c) доступен отдельно.
 
 Фактические результаты самостоятельной проверки участники фиксируют в [AI_USAGE](AI_USAGE.md) с датой, версией, выводом и ссылкой. Сведения о личной работе над свойством и автоматизированной проверкой собраны в [CONTRIBUTIONS](CONTRIBUTIONS.md). За 48 часов до защиты команда передаёт доступный URL и полный SHA итогового снимка с материалами либо тег `ek3`.
 
 ## Полная проверка
 
-Запуск из VM на Ubuntu 24.04 ARM64 использовал Docker 29.1.3, Bash, Git с полной историей, Python 3, OpenSSL и .NET SDK 10.0.405. Понадобится доступ к NuGet, реестрам образов и базе Trivy. Чтобы поиск секретов охватил ту же историю, создайте отдельную копию из корня репозитория и переключитесь на проверенный SHA.
+В Actions использовали Ubuntu 24.04 x64, Docker, Bash, Git с полной историей, Python 3, OpenSSL и .NET SDK 10.0.405. Понадобится доступ к NuGet, реестрам образов и базе Trivy. Чтобы поиск секретов охватил ту же историю, создайте отдельную копию из корня репозитория и переключитесь на проверенный SHA.
 
 ```bash
-candidate=$(cat evidence/admin/commit.txt)
+candidate=$(cat evidence/review-2/commit.txt)
 git clone --no-local . ../getfast-check
 cd ../getfast-check
 git switch --detach "$candidate"
@@ -149,7 +155,7 @@ bash scripts/verify.sh
 cat reports/status.txt
 ```
 
-Каталог `reports` до запуска должен быть пустым или отсутствовать. Восемь нулей означают, что все этапы отработали. Сами результаты сверяйте по [отчёту](docs/admin-verification.md). При пересборке могут измениться ID образа и база уязвимостей. Если Docker и Trivy показывают разные ID, извлеките манифест из экспорта этого запуска и выполните проверку выше, заменив `evidence/admin` на `reports`.
+Каталог `reports` до запуска должен быть пустым или отсутствовать. Восемь нулей означают, что все этапы отработали. Сами результаты сверяйте по [индексу](docs/evidence-index.md). При пересборке могут измениться ID образа и база уязвимостей. Если Docker и Trivy показывают разные ID, извлеките манифест из экспорта этого запуска и выполните проверку выше, заменив `evidence/review-2` на `reports`.
 
 ```bash
 ref=$(cat reports/image-id.txt)

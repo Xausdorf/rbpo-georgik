@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "parameters": "--vulnerable --include-transitive",
+  "sources": [
+    "https://api.nuget.org/v3/index.json"
+  ],
+  "projects": [
+    {
+      "path": "/home/runner/work/rbpo-georgik/rbpo-georgik/src/GetFast.Api/GetFast.Api.csproj"
+    },
+    {
+      "path": "/home/runner/work/rbpo-georgik/rbpo-georgik/tests/GetFast.Api.Tests/GetFast.Api.Tests.csproj"
+    }
+  ]
+}
